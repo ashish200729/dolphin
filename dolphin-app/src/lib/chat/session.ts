@@ -53,6 +53,8 @@ const FIRST_WAIT_MS = 500;
 const OPEN_AGAIN_MS = 5_000;
 /** The answer to longer work can come at any moment, but nobody waits for it by the second. */
 const ASK_FOR_WORK_EVERY_MS = 3_000;
+/** A reminder comes without anything to announce it, and may be a little late anyway. */
+const ASK_FOR_NEWS_EVERY_MS = 15_000;
 /** A call can go on for long, and only its length is to be seen here. */
 const ASK_FOR_CALL_EVERY_MS = 10_000;
 /** Text goes to the screen in small groups, because each one is work. There it flows out evenly. */
@@ -269,7 +271,7 @@ export class ChatSession {
     });
   }
 
-  /** Asks what goes on besides the chat, and goes on asking while there is something. */
+  /** Asks what goes on besides the chat, and whether a message came by itself, for as long as the chat is open. */
   private async watchWork(): Promise<void> {
     this.workWatch?.abort();
     if (this.life.signal.aborted) return;
@@ -299,11 +301,11 @@ export class ChatSession {
           if (!watch.signal.aborted) this.open();
           return;
         }
-        if (work.length === 0) return;
       } catch (error) {
         if (isFinal(toChatError(error))) return;
       }
-      await wait(ASK_FOR_WORK_EVERY_MS, watch.signal);
+      const isWaiting = this.state.work.length > 0;
+      await wait(isWaiting ? ASK_FOR_WORK_EVERY_MS : ASK_FOR_NEWS_EVERY_MS, watch.signal);
     }
   }
 

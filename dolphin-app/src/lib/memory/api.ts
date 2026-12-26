@@ -3,7 +3,7 @@ import { requireSupabaseClient } from '@/lib/supabase';
 
 export type MemoryType = 'semantic' | 'episodic' | 'procedural' | 'prospective';
 export type ReminderStatus = 'pending' | 'waiting_approval' | 'done' | 'cancelled';
-export type ReminderAction = 'complete' | 'cancel' | 'approve' | 'reschedule';
+export type ReminderAction = 'complete' | 'cancel' | 'approve' | 'skip' | 'reschedule';
 
 export interface ReminderInfo {
   memoryId: string;

@@ -15,6 +15,7 @@ import {
   type MemoryItem,
   type MemoryType,
 } from '@/lib/memory/api';
+import { describeRepeat } from '@/lib/memory/repeat';
 import { useAuth } from '@/providers/auth-provider';
 
 type TabValue = 'all' | MemoryType;
@@ -239,8 +240,10 @@ function formatDetail(item: MemoryItem): string | null {
   if (item.reminder) {
     parts.push(item.reminder.kind === 'task' ? 'Task' : 'Reminder');
     if (item.reminder.dueAt) parts.push(`Due ${formatDateTime(item.reminder.dueAt)}`);
-    if (item.reminder.repeatRule) parts.push(`Repeats (${item.reminder.repeatRule})`);
-    if (item.reminder.triggerType === 'topic') parts.push('Topic trigger');
+    if (item.reminder.repeatRule) parts.push(describeRepeat(item.reminder.repeatRule));
+    if (item.reminder.triggerType === 'topic') {
+      parts.push(`When ${typeof item.data.trigger === 'string' ? item.data.trigger : 'its topic'} comes up`);
+    }
     parts.push(`Status: ${item.reminder.status.replaceAll('_', ' ')}`);
   }
   if (item.expiresAt) {
