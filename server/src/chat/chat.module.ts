@@ -8,6 +8,7 @@ import { AttachmentService } from "../files/attachment.service.ts";
 import { AttachmentStore } from "../files/attachment.store.ts";
 import { JobService } from "../jobs/job.service.ts";
 import { JobStore } from "../jobs/job.store.ts";
+import { ConnectorsModule } from "../connectors/connectors.module.ts";
 import { MemoryModule } from "../memory/memory.module.ts";
 import { PrismaService } from "../prisma.service.ts";
 import { ChatController } from "./chat.controller.ts";
@@ -16,7 +17,7 @@ import { ChatStore } from "./chat.store.ts";
 import { CompactionService } from "./compaction.service.ts";
 
 @Module({
-  imports: [MemoryModule],
+  imports: [MemoryModule, ConnectorsModule],
   controllers: [AttachmentController, ChatController],
   providers: [
     AttachmentService,

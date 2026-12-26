@@ -10,7 +10,10 @@ import {
 } from "@nestjs/common";
 import { waitUntil } from "@prisma/compute";
 
+import { tool as aiTool, type ToolSet } from "ai";
+
 import { classifyFailure, estimateTokens, isNearlyFull, runAgent } from "../agent-core/index.ts";
+import { ToolRegistry } from "../connectors/platform/tool-registry.service.ts";
 import { AttachmentService } from "../files/attachment.service.ts";
 import { JobService } from "../jobs/job.service.ts";
 import { toWriterInput } from "../jobs/reports.ts";
@@ -56,6 +59,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     @Inject(CompactionService) private readonly compaction: CompactionService,
     @Inject(MemoryService) private readonly memory: MemoryService,
     @Inject(AttachmentService) private readonly attachments: AttachmentService,
+    @Inject(ToolRegistry) private readonly connectorTools: ToolRegistry,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -182,6 +186,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     const tokens = { input: 0, output: 0 };
     let outcome: RunOutcome | null = null;
     let isFull = false;
+    let taggedConnectionId: string | undefined;
     const stopSaving = keepSaving(
       run,
       (changed) => this.store.save(run, changed),
@@ -199,6 +204,21 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
         { currentUserMessageId: userRows.at(-1)?.id, saidAt: userRows.at(-1)?.createdAt, previousUserMessage: userRows.at(-2)?.text, replyId: run.id },
       );
       const { progress, userId, controller } = run;
+      const runtimeConnectorTools: ToolSet = {};
+      for (const def of this.connectorTools.listTools()) {
+        runtimeConnectorTools[def.name] = aiTool({
+          description: def.description,
+          inputSchema: def.inputSchema,
+          execute: async (input) => {
+            // userId comes strictly from the authenticated session, never from model args.
+            const res = await def.execute({ userId }, input);
+            if (res.sourceConnectionId) {
+              taggedConnectionId = res.sourceConnectionId;
+            }
+            return res.data;
+          },
+        });
+      }
       const events = runAgent({
         history,
         progress,
@@ -206,6 +226,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
         timeZone,
         memoryContext,
         memoryAccess,
+        connectorTools: runtimeConnectorTools,
         signal: controller.signal,
         compact: async () => {
           await this.waitForSummary(run);
@@ -246,8 +267,13 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     }
 
     await stopSaving();
+    if (taggedConnectionId) {
+      await this.store.tagSourceConnection(run.id, run.userId, taggedConnectionId).catch((err) => {
+        this.logger.warn(`Could not tag source connection on reply ${run.id}: ${String(err)}`);
+      });
+    }
     await this.saveLast(run, outcome);
-    if (outcome?.status === "finished") {
+    if (outcome?.status === "finished" && !taggedConnectionId) {
       this.memory.onReplyFinished(run.userId, run.id);
     }
     this.logger.log(

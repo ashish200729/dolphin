@@ -87,11 +87,19 @@ export class ChatStore {
     const summary = await this.summary(userId);
     const rows = await visibleMessages(this.prisma.db, userId)
       .where({ hiddenFromAi: false })
+      .where((m) => m.sourceConnectionId.isNull())
       .where((m) => m.position.gt(summary?.upTo ?? 0))
       .orderBy((m) => m.position.asc())
       .limit(MAX_HISTORY_ROWS)
       .all();
     return { summary, rows };
+  }
+
+  /** Marks a message as containing external connector content (excluded from memory & summaries). */
+  async tagSourceConnection(id: string, userId: string, sourceConnectionId: string): Promise<void> {
+    await this.prisma.db.orm.public.ChatMessage.where({ id, userId }).updateAndCount({
+      sourceConnectionId,
+    });
   }
 
   /**

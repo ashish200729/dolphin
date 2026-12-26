@@ -1193,12 +1193,14 @@ export class MemoryStore {
   }
 
   /**
-   * The oldest messages that have not been read for episodes yet, without those the user wants forgotten. Only
-   * up to a call that is still open: there is no summary of it yet, and nobody would come back for it.
+   * The oldest messages that have not been read for episodes yet, without those the user wants forgotten and
+   * those with content from a connected account, such as email. Only up to a call that is still open: there is
+   * no summary of it yet, and nobody would come back for it.
    */
   async getMessagesForEpisodes(userId: string): Promise<Models.public_ChatMessage[]> {
     const progress = await this.prisma.db.orm.public.EpisodeProgress.first({ userId });
     const rows = await this.prisma.db.orm.public.ChatMessage.where({ userId, hiddenFromAi: false })
+      .where((m) => m.sourceConnectionId.isNull())
       .where((m) => or(m.status.isNull(), m.status.eq("finished"), m.status.eq("stopped")))
       .where((m) => m.position.gt(progress?.upTo ?? 0))
       .orderBy((m) => m.position.asc())
@@ -1321,7 +1323,7 @@ export class MemoryStore {
    */
   async getExchange(userId: string, replyId: string): Promise<Exchange | null> {
     const assistantMessage = await this.prisma.db.orm.public.ChatMessage.first({ id: replyId, userId });
-    if (!assistantMessage || assistantMessage.hiddenFromAi) return null;
+    if (!assistantMessage || assistantMessage.hiddenFromAi || assistantMessage.sourceConnectionId !== null) return null;
     if (assistantMessage.callSeconds !== null) return { userMessages: [assistantMessage], assistantMessage: null };
     if (assistantMessage.role !== "assistant") return null;
     const earlier = await this.prisma.db.orm.public.ChatMessage.where({ userId })
@@ -1345,6 +1347,7 @@ export class MemoryStore {
       userId,
       hiddenFromAi: false,
     })
+      .where((m) => m.sourceConnectionId.isNull())
       .where((m) =>
         and(
           or(m.status.isNull(), m.status.neq("replaced")),

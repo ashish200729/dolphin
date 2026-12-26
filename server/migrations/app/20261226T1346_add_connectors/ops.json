@@ -1,0 +1,903 @@
+[
+  {
+    "id": "table.audit_log",
+    "label": "Create table \"audit_log\"",
+    "summary": "Creates table \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"audit_log\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"audit_log\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"audit_log\"",
+        "sql": "CREATE TABLE \"public\".\"audit_log\" (\n  \"action\" text NOT NULL,\n  \"connection_id\" uuid,\n  \"connector_id\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"error_code\" text,\n  \"id\" uuid NOT NULL,\n  \"result\" text NOT NULL,\n  \"target_ids\" text[] NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  \"vendor_log_id\" text,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"audit_log_target_ids_elem_not_null_574f4919\" CHECK (array_position(\"target_ids\", NULL) IS NULL)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"audit_log\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"audit_log\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.connection_attempts",
+    "label": "Create table \"connection_attempts\"",
+    "summary": "Creates table \"connection_attempts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"connection_attempts\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"connection_attempts\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"connection_attempts\"",
+        "sql": "CREATE TABLE \"public\".\"connection_attempts\" (\n  \"connector_id\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"expires_at\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"return_url\" text NOT NULL,\n  \"status\" text DEFAULT 'pending' NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  \"vendor_connection_id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"connection_attempts\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"connection_attempts\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.connections",
+    "label": "Create table \"connections\"",
+    "summary": "Creates table \"connections\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"connections\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"connections\"",
+        "sql": "CREATE TABLE \"public\".\"connections\" (\n  \"capability\" text NOT NULL,\n  \"connector_id\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"external_account\" text NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"scopes\" text[] NOT NULL,\n  \"status\" text DEFAULT 'active' NOT NULL,\n  \"updated_at\" timestamptz(3) NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  \"vendor\" text DEFAULT 'composio' NOT NULL,\n  \"vendor_connection_id\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"connections_scopes_elem_not_null_de6fcc8e\" CHECK (array_position(\"scopes\", NULL) IS NULL)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"connections\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"connections\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"connections\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.connector_settings",
+    "label": "Create table \"connector_settings\"",
+    "summary": "Creates table \"connector_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "connector_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"connector_settings\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connector_settings\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"connector_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"connector_settings\"",
+        "sql": "CREATE TABLE \"public\".\"connector_settings\" (\n  \"check_interval_hours\" int4 DEFAULT 3 NOT NULL,\n  \"connection_id\" uuid NOT NULL,\n  \"connector_id\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"daily_summary_enabled\" bool DEFAULT false NOT NULL,\n  \"daily_summary_time\" text DEFAULT '08:00' NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"last_checked_at\" timestamptz(3),\n  \"last_summary_date\" text,\n  \"notified_item_ids\" text[] NOT NULL,\n  \"routines_enabled\" bool DEFAULT false NOT NULL,\n  \"timezone\" text DEFAULT 'Asia/Kolkata' NOT NULL,\n  \"updated_at\" timestamptz(3) NOT NULL,\n  \"urgent_notifications\" bool DEFAULT true NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"connector_settings_notified_item_ids_elem_not_null_cceae55c\" CHECK (array_position(\"notified_item_ids\", NULL) IS NULL)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"connector_settings\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"connector_settings\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"connector_settings\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.pending_actions",
+    "label": "Create table \"pending_actions\"",
+    "summary": "Creates table \"pending_actions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "pending_actions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"pending_actions\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"pending_actions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"pending_actions\"",
+        "sql": "CREATE TABLE \"public\".\"pending_actions\" (\n  \"action\" text NOT NULL,\n  \"capability\" text NOT NULL,\n  \"connection_id\" uuid NOT NULL,\n  \"connector_id\" text NOT NULL,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"decided_at\" timestamptz(3),\n  \"encrypted_snapshot\" text NOT NULL,\n  \"error_code\" text,\n  \"executed_at\" timestamptz(3),\n  \"expires_at\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"preview\" jsonb NOT NULL,\n  \"result\" jsonb,\n  \"status\" text DEFAULT 'pending' NOT NULL,\n  \"updated_at\" timestamptz(3) NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"pending_actions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"pending_actions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.chat_messages.source_connection_id",
+    "label": "Add column \"source_connection_id\" to \"chat_messages\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "source_connection_id",
+        "table": "chat_messages"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"source_connection_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "chat_messages",
+          "source_connection_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"source_connection_id\" on \"chat_messages\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"source_connection_id\"",
+        "sql": "ALTER TABLE \"public\".\"chat_messages\" ADD COLUMN \"source_connection_id\" uuid"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"source_connection_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "chat_messages",
+          "source_connection_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"source_connection_id\" on \"chat_messages\""
+        }
+      },
+      {
+        "description": "verify column \"source_connection_id\" has type \"uuid\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "chat_messages",
+          "source_connection_id",
+          "uuid"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.reminders.source_connection_id",
+    "label": "Add column \"source_connection_id\" to \"reminders\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "source_connection_id",
+        "table": "reminders"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"source_connection_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "reminders",
+          "source_connection_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"source_connection_id\" on \"reminders\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"source_connection_id\"",
+        "sql": "ALTER TABLE \"public\".\"reminders\" ADD COLUMN \"source_connection_id\" uuid"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"source_connection_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "reminders",
+          "source_connection_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"source_connection_id\" on \"reminders\""
+        }
+      },
+      {
+        "description": "verify column \"source_connection_id\" has type \"uuid\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "reminders",
+          "source_connection_id",
+          "uuid"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.connections.connections_user_id_capability_key",
+    "label": "Add unique constraint on \"connections\" (user_id, capability)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "connections_user_id_capability_key",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connections_user_id_capability_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connections_user_id_capability_key",
+          "public",
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connections_user_id_capability_key\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"connections_user_id_capability_key\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" ADD CONSTRAINT \"connections_user_id_capability_key\" UNIQUE (\"user_id\", \"capability\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"connections_user_id_capability_key\" exists on (user_id, capability)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "connections_user_id_capability_key",
+          "public",
+          "\"public\".\"connections\"",
+          "u",
+          "[\"user_id\",\"capability\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.connections.connections_vendor_connection_id_key",
+    "label": "Add unique constraint on \"connections\" (vendor_connection_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "connections_vendor_connection_id_key",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connections_vendor_connection_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connections_vendor_connection_id_key",
+          "public",
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connections_vendor_connection_id_key\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"connections_vendor_connection_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" ADD CONSTRAINT \"connections_vendor_connection_id_key\" UNIQUE (\"vendor_connection_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"connections_vendor_connection_id_key\" exists on (vendor_connection_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "connections_vendor_connection_id_key",
+          "public",
+          "\"public\".\"connections\"",
+          "u",
+          "[\"vendor_connection_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.connector_settings.connector_settings_connection_id_key",
+    "label": "Add unique constraint on \"connector_settings\" (connection_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "connector_settings_connection_id_key",
+        "table": "connector_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connector_settings_connection_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connector_settings_connection_id_key",
+          "public",
+          "\"public\".\"connector_settings\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connector_settings_connection_id_key\" on \"connector_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"connector_settings_connection_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"connector_settings\" ADD CONSTRAINT \"connector_settings_connection_id_key\" UNIQUE (\"connection_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"connector_settings_connection_id_key\" exists on (connection_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "connector_settings_connection_id_key",
+          "public",
+          "\"public\".\"connector_settings\"",
+          "u",
+          "[\"connection_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.audit_log.audit_log_connection_id_idx_6326007a",
+    "label": "Create index \"audit_log_connection_id_idx_6326007a\" on \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "audit_log_connection_id_idx_6326007a",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"audit_log_connection_id_idx_6326007a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log_connection_id_idx_6326007a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"audit_log_connection_id_idx_6326007a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"audit_log_connection_id_idx_6326007a\"",
+        "sql": "CREATE INDEX \"audit_log_connection_id_idx_6326007a\" ON \"public\".\"audit_log\" (\"connection_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"audit_log_connection_id_idx_6326007a\" exists on \"audit_log\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log_connection_id_idx_6326007a\"",
+          "i",
+          "I",
+          "\"public\".\"audit_log\"",
+          "btree",
+          "[\"connection_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.audit_log.audit_log_user_id_created_at_idx_b562028f",
+    "label": "Create index \"audit_log_user_id_created_at_idx_b562028f\" on \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "audit_log_user_id_created_at_idx_b562028f",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"audit_log_user_id_created_at_idx_b562028f\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log_user_id_created_at_idx_b562028f\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"audit_log_user_id_created_at_idx_b562028f\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"audit_log_user_id_created_at_idx_b562028f\"",
+        "sql": "CREATE INDEX \"audit_log_user_id_created_at_idx_b562028f\" ON \"public\".\"audit_log\" (\"user_id\", \"created_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"audit_log_user_id_created_at_idx_b562028f\" exists on \"audit_log\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log_user_id_created_at_idx_b562028f\"",
+          "i",
+          "I",
+          "\"public\".\"audit_log\"",
+          "btree",
+          "[\"user_id\",\"created_at\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection_attempts.connection_attempts_user_id_status_idx_ad5e5afd",
+    "label": "Create index \"connection_attempts_user_id_status_idx_ad5e5afd\" on \"connection_attempts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_attempts_user_id_status_idx_ad5e5afd",
+        "table": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_attempts_user_id_status_idx_ad5e5afd\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_user_id_status_idx_ad5e5afd\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_attempts_user_id_status_idx_ad5e5afd\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_attempts_user_id_status_idx_ad5e5afd\"",
+        "sql": "CREATE INDEX \"connection_attempts_user_id_status_idx_ad5e5afd\" ON \"public\".\"connection_attempts\" (\"user_id\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_attempts_user_id_status_idx_ad5e5afd\" exists on \"connection_attempts\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_user_id_status_idx_ad5e5afd\"",
+          "i",
+          "I",
+          "\"public\".\"connection_attempts\"",
+          "btree",
+          "[\"user_id\",\"status\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection_attempts.connection_attempts_vendor_connection_id_idx_03b4c366",
+    "label": "Create index \"connection_attempts_vendor_connection_id_idx_03b4c366\" on \"connection_attempts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_attempts_vendor_connection_id_idx_03b4c366",
+        "table": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_attempts_vendor_connection_id_idx_03b4c366\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_vendor_connection_id_idx_03b4c366\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_attempts_vendor_connection_id_idx_03b4c366\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_attempts_vendor_connection_id_idx_03b4c366\"",
+        "sql": "CREATE INDEX \"connection_attempts_vendor_connection_id_idx_03b4c366\" ON \"public\".\"connection_attempts\" (\"vendor_connection_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_attempts_vendor_connection_id_idx_03b4c366\" exists on \"connection_attempts\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_vendor_connection_id_idx_03b4c366\"",
+          "i",
+          "I",
+          "\"public\".\"connection_attempts\"",
+          "btree",
+          "[\"vendor_connection_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connections.connections_user_id_idx_6c952402",
+    "label": "Create index \"connections_user_id_idx_6c952402\" on \"connections\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connections_user_id_idx_6c952402",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connections_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connections_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connections_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connections_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"connections_user_id_idx_6c952402\" ON \"public\".\"connections\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connections_user_id_idx_6c952402\" exists on \"connections\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connections_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"connections\"",
+          "btree",
+          "[\"user_id\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connector_settings.connector_settings_user_id_connector_id_idx_bb892bce",
+    "label": "Create index \"connector_settings_user_id_connector_id_idx_bb892bce\" on \"connector_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connector_settings_user_id_connector_id_idx_bb892bce",
+        "table": "connector_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connector_settings_user_id_connector_id_idx_bb892bce\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connector_settings_user_id_connector_id_idx_bb892bce\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connector_settings_user_id_connector_id_idx_bb892bce\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connector_settings_user_id_connector_id_idx_bb892bce\"",
+        "sql": "CREATE INDEX \"connector_settings_user_id_connector_id_idx_bb892bce\" ON \"public\".\"connector_settings\" (\"user_id\", \"connector_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connector_settings_user_id_connector_id_idx_bb892bce\" exists on \"connector_settings\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connector_settings_user_id_connector_id_idx_bb892bce\"",
+          "i",
+          "I",
+          "\"public\".\"connector_settings\"",
+          "btree",
+          "[\"user_id\",\"connector_id\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.pending_actions.pending_actions_connection_id_status_idx_0ae92277",
+    "label": "Create index \"pending_actions_connection_id_status_idx_0ae92277\" on \"pending_actions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pending_actions_connection_id_status_idx_0ae92277",
+        "table": "pending_actions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pending_actions_connection_id_status_idx_0ae92277\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions_connection_id_status_idx_0ae92277\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"pending_actions_connection_id_status_idx_0ae92277\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pending_actions_connection_id_status_idx_0ae92277\"",
+        "sql": "CREATE INDEX \"pending_actions_connection_id_status_idx_0ae92277\" ON \"public\".\"pending_actions\" (\"connection_id\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pending_actions_connection_id_status_idx_0ae92277\" exists on \"pending_actions\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions_connection_id_status_idx_0ae92277\"",
+          "i",
+          "I",
+          "\"public\".\"pending_actions\"",
+          "btree",
+          "[\"connection_id\",\"status\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.pending_actions.pending_actions_user_id_status_created_at_idx_3c39cf40",
+    "label": "Create index \"pending_actions_user_id_status_created_at_idx_3c39cf40\" on \"pending_actions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pending_actions_user_id_status_created_at_idx_3c39cf40",
+        "table": "pending_actions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pending_actions_user_id_status_created_at_idx_3c39cf40\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions_user_id_status_created_at_idx_3c39cf40\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"pending_actions_user_id_status_created_at_idx_3c39cf40\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pending_actions_user_id_status_created_at_idx_3c39cf40\"",
+        "sql": "CREATE INDEX \"pending_actions_user_id_status_created_at_idx_3c39cf40\" ON \"public\".\"pending_actions\" (\"user_id\", \"status\", \"created_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pending_actions_user_id_status_created_at_idx_3c39cf40\" exists on \"pending_actions\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions_user_id_status_created_at_idx_3c39cf40\"",
+          "i",
+          "I",
+          "\"public\".\"pending_actions\"",
+          "btree",
+          "[\"user_id\",\"status\",\"created_at\"]",
+          "[0,0,0]"
+        ]
+      }
+    ]
+  }
+]
