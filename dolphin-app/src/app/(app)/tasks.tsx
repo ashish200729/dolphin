@@ -83,7 +83,7 @@ export default function TasksScreen() {
   return (
     <SectionScreen
       title="Tasks"
-      intro="Reminders and scheduled tasks saved in your chat. You can also hand over a job there and go on chatting. The answer comes there too."
+      intro="Reminders and scheduled tasks from your chat and calls. You can also hand over a job in the chat and go on chatting. The answer comes there too."
     >
       {error ? (
         <Alert
