@@ -255,7 +255,16 @@ interface StepInput
   extends Pick<AgentLimits, "modelSilenceMs" | "toolMs">,
     Pick<
       AgentInput,
-      "history" | "userId" | "desk" | "line" | "style" | "wrapUpAt" | "timeZone" | "memoryContext" | "memoryAccess"
+      | "history"
+      | "userId"
+      | "desk"
+      | "line"
+      | "style"
+      | "wrapUpAt"
+      | "timeZone"
+      | "memoryContext"
+      | "memoryAccess"
+      | "connectorTools"
     > {
   /** The starter only says that work has begun. */
   role?: PromptRole;
@@ -288,6 +297,7 @@ async function* streamStep({
   timeZone,
   memoryContext,
   memoryAccess,
+  connectorTools,
   mustAnswer,
   wrapUpAt,
   mostTokens,
@@ -298,12 +308,25 @@ async function* streamStep({
   const textToContinue = withoutLastWord(textBefore);
   const desk = openDesk?.();
   const webAccess = createWebAccess(userId, steps, { wrapUpAt, hasDesk: desk !== undefined });
+  const hasConnectors =
+    role === "dolphin" && !mustAnswer && connectorTools !== undefined && Object.keys(connectorTools).length > 0;
+  const mergedTools = hasConnectors ? { ...agentTools, ...connectorTools } : agentTools;
+  const baseActive = toolsFor(role, {
+    mustAnswer,
+    hasDesk: desk !== undefined,
+    hasLine: line !== undefined,
+    hasMemory: memoryAccess !== undefined,
+  });
+  const activeTools = hasConnectors
+    ? ([...baseActive, ...Object.keys(connectorTools)] as ToolName[])
+    : baseActive;
   const result = streamText({
     model: resolveModel(),
     instructions: instructionsFor(role, new Date(), {
       underWay: await desk?.describe(),
       memory: memoryAccess && (memoryContext ?? ""),
       timeZone,
+      hasConnectors,
       style,
     }),
     messages: fitContext(
@@ -319,15 +342,10 @@ async function* streamStep({
       ],
       mostTokens,
     ),
-    tools: agentTools,
+    tools: mergedTools,
     // Sarvam goes on calling tools when it has used some before. Without any on offer, it writes the
     // calls into its answer, so it always keeps the one that does no harm.
-    activeTools: toolsFor(role, {
-      mustAnswer,
-      hasDesk: desk !== undefined,
-      hasLine: line !== undefined,
-      hasMemory: memoryAccess !== undefined,
-    }),
+    activeTools,
     toolsContext: {
       searchWeb: webAccess,
       readWebPages: webAccess,

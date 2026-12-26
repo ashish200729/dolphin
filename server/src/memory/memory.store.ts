@@ -968,10 +968,11 @@ export class MemoryStore {
     });
   }
 
-  /** The oldest messages that have not been read for episodes yet, without those the user wants forgotten. */
+  /** The oldest messages that have not been read for episodes yet, without those the user wants forgotten or tagged with external connector content. */
   async getMessagesForEpisodes(userId: string): Promise<Models.public_ChatMessage[]> {
     const progress = await this.prisma.db.orm.public.EpisodeProgress.first({ userId });
     return this.prisma.db.orm.public.ChatMessage.where({ userId, hiddenFromAi: false })
+      .where((m) => m.sourceConnectionId.isNull())
       .where((m) => or(m.status.isNull(), m.status.eq("finished"), m.status.eq("stopped")))
       .where((m) => m.position.gt(progress?.upTo ?? 0))
       .orderBy((m) => m.position.asc())
@@ -1028,12 +1029,15 @@ export class MemoryStore {
       userId,
       role: "assistant",
     });
-    if (!assistantMessage) return { userMessage: null, assistantMessage: null };
+    if (!assistantMessage || assistantMessage.sourceConnectionId !== null) {
+      return { userMessage: null, assistantMessage: null };
+    }
     const userMessage = await this.prisma.db.orm.public.ChatMessage.where({
       userId,
       role: "user",
       hiddenFromAi: false,
     })
+      .where((m) => m.sourceConnectionId.isNull())
       .where((m) => m.position.lt(assistantMessage.position))
       .orderBy((m) => m.position.desc())
       .first();
@@ -1046,6 +1050,7 @@ export class MemoryStore {
       userId,
       hiddenFromAi: false,
     })
+      .where((m) => m.sourceConnectionId.isNull())
       .where((m) =>
         and(
           or(m.status.isNull(), m.status.neq("replaced")),

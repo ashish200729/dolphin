@@ -5,6 +5,7 @@ import { CallService } from "../calls/call.service.ts";
 import { CallStore } from "../calls/call.store.ts";
 import { JobService } from "../jobs/job.service.ts";
 import { JobStore } from "../jobs/job.store.ts";
+import { ConnectorsModule } from "../connectors/connectors.module.ts";
 import { MemoryModule } from "../memory/memory.module.ts";
 import { PrismaService } from "../prisma.service.ts";
 import { ChatController } from "./chat.controller.ts";
@@ -13,7 +14,7 @@ import { ChatStore } from "./chat.store.ts";
 import { CompactionService } from "./compaction.service.ts";
 
 @Module({
-  imports: [MemoryModule],
+  imports: [MemoryModule, ConnectorsModule],
   controllers: [ChatController],
   providers: [
     CallGateway,

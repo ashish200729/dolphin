@@ -10,7 +10,7 @@ import {
 } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { registerPushToken } from '@/lib/memory/api';
+import { registerDeviceToken } from '@/lib/connectors/api';
 
 if (Platform.OS === 'android' || Platform.OS === 'ios') {
   setNotificationHandler({
@@ -61,7 +61,7 @@ export async function syncPushNotifications(userId: string): Promise<string | nu
     }
 
     const token = (await getExpoPushTokenAsync({ projectId })).data;
-    await registerPushToken(userId, token, Platform.OS);
+    await registerDeviceToken(userId, token, Platform.OS);
     return token;
   } catch (error) {
     console.warn(

@@ -31,6 +31,7 @@ export default function AppLayout() {
             <Tabs.Screen name="tasks" />
             <Tabs.Screen name="memory" />
             <Tabs.Screen name="connections" />
+            <Tabs.Screen name="approvals" />
             <Tabs.Screen name="settings" />
           </Tabs>
         </Shell>
