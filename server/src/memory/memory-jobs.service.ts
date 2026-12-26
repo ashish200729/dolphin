@@ -20,6 +20,7 @@ import { isOpen, progressOf } from "../chat/chat-message.ts";
 import { LONGEST_SUMMARY } from "../chat/summary.ts";
 import { describeFiles, filesOf } from "../files/attached-file.ts";
 import type { Models } from "../prisma/contract.d.ts";
+import { sendPush } from "../notifications/push.ts";
 import { runBackgroundJson, runBackgroundText } from "./memory-llm.ts";
 import { type DueReminder, type ForgottenRow, MemoryStore, saidIn } from "./memory.store.ts";
 import { estimateTextTokens, MEMORY_LIMITS, type MemoryItem, SEMANTIC_CATEGORIES } from "./memory.types.ts";
@@ -43,7 +44,6 @@ const MOST_TRIES = 3;
 const FIRST_RETRY_MS = 2_000;
 /** A chat is hardly ever summarized twice in a row, so this is more than it takes. */
 const MOST_SCRUBS = 3;
-const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
 const importance = (usual: number) => z.coerce.number().int().min(1).max(5).catch(usual);
 /** The model writes null, an empty text or something of its own for what it does not know. */
@@ -740,12 +740,12 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
       if (!(await this.store.isChatFree(userId))) return;
       const text = await this.reminderText(reminder);
       if (!(await this.store.postReminder(reminder, text))) return;
-      await this.sendExpoPushNotification(
-        userId,
-        kind === "task" ? "Dolphin Task" : "Dolphin Reminder",
-        text.slice(0, 200),
-        { memoryId, kind },
-      );
+      const tokens = await this.store.getPushTokens(userId);
+      await sendPush(tokens.map(({ token }) => token), {
+        title: kind === "task" ? "Dolphin Task" : "Dolphin Reminder",
+        body: text.slice(0, 200),
+        data: { memoryId, kind },
+      });
     } catch (error) {
       this.logger.warn(`Could not remind ${userId}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -780,45 +780,6 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
     } catch (error) {
       this.logger.warn(`Summary task failed: ${error instanceof Error ? error.message : String(error)}`);
       return `Scheduled summary task: ${instruction}`;
-    }
-  }
-
-  private async sendExpoPushNotification(
-    userId: string,
-    title: string,
-    body: string,
-    data: Record<string, unknown>,
-  ): Promise<void> {
-    const tokens = await this.store.getPushTokens(userId);
-    if (tokens.length === 0) return;
-
-    const payloads = tokens.map((row) => ({
-      to: row.token,
-      title,
-      body,
-      data,
-      sound: "default",
-    }));
-
-    const accessToken = (process.env.EXPO_ACCESS_TOKEN || "").trim();
-    try {
-      const response = await fetch(EXPO_PUSH_URL, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json",
-          ...(accessToken && { authorization: `Bearer ${accessToken}` }),
-        },
-        body: JSON.stringify(payloads),
-      });
-      if (!response.ok) {
-        const text = await response.text().catch(() => "");
-        this.logger.warn(`Expo push failed (${response.status}): ${text.slice(0, 200)}`);
-      }
-    } catch (error) {
-      this.logger.warn(
-        `Expo push error: ${error instanceof Error ? error.message : String(error)}`,
-      );
     }
   }
 }

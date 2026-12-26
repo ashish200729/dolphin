@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsdown",
-    "check:boundaries": "node scripts/check-connector-boundaries.mjs",
+    "check:gmail": "tsx scripts/check-gmail.ts",
     "composer:deploy": "prisma deploy",
     "composer:dev": "prisma dev",
     "contract:emit": "prisma contract emit",

@@ -1341,6 +1341,12 @@ export class MemoryStore {
     return userMessages.length > 0 ? { userMessages, assistantMessage } : null;
   }
 
+  /** Whether the reply has read or changed something in another app of the user, such as a mail. */
+  async hasUsedConnection(userId: string, replyId: string): Promise<boolean> {
+    const reply = await this.prisma.db.orm.public.ChatMessage.first({ id: replyId, userId });
+    return (reply?.sourceConnectionId ?? null) !== null;
+  }
+
   /** Gets recent messages between two timestamps (for auto-run summary tasks). */
   async getMessagesBetween(userId: string, from: Date, to: Date): Promise<Models.public_ChatMessage[]> {
     return this.prisma.db.orm.public.ChatMessage.where({

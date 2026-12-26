@@ -78,7 +78,8 @@ async function run({ say, before = [], underWay = NOTHING, jobs, stops = 0 }: Ca
   for await (const event of runAgent({ history: [...before, user(say)], desk: () => desk })) {
     if (event.type === "text") text += event.text;
     if (event.type === "rewind") text = event.text;
-    if (event.type === "finished" || event.type === "failed") end = event.type;
+    if (event.type === "finished") end = event.type;
+    if (event.type === "failed") end = `failed: ${event.failure.message}`;
     // It decided to look it up here. What it finds does not matter.
     if (event.type === "tool-call" && jobs > 0 && event.tool === "searchWeb") break;
   }
@@ -88,7 +89,7 @@ async function run({ say, before = [], underWay = NOTHING, jobs, stops = 0 }: Ca
     problems.push(`${started.length} jobs instead of ${jobs}: ${started.map(({ title }) => title).join(" | ")}`);
   }
   if (stopped !== stops) problems.push(`stopped ${stopped} times instead of ${stops}`);
-  if (end === "failed") problems.push("failed");
+  if (end.startsWith("failed")) problems.push(end);
   if (started.length > 0 && !text.trim()) problems.push("said nothing");
   if (started.length > 0 && text.trim().length > LONGEST_LINE) problems.push(`said too much: ${text.length}`);
   return problems;

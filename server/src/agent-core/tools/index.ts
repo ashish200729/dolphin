@@ -4,6 +4,7 @@ import { textOf } from "../runtime/messages.ts";
 import { forget, forgetSubjectOf } from "./forget.ts";
 import { getCurrentTime, placeOf } from "./get-current-time.ts";
 import { readWebPages, sitesOf } from "./read-web-pages.ts";
+import { mailChangeOf, mailTools, recipientsOf } from "./mail.ts";
 import { remember, rememberSubjectOf } from "./remember.ts";
 import { searchMemory, searchMemorySubjectOf } from "./search-memory.ts";
 import { queryOf, searchWeb } from "./search-web.ts";
@@ -23,6 +24,7 @@ export const agentTools = {
   search_memory: searchMemory,
   forget,
   update_reminder: updateReminder,
+  ...mailTools,
 } satisfies ToolSet;
 
 export type ToolName = keyof typeof agentTools;
@@ -32,6 +34,8 @@ export const READING_TOOLS: ToolName[] = ["getCurrentTime", "searchWeb", "readWe
 /** For handing over longer work. */
 export const WORK_TOOLS: ToolName[] = ["startWork", "stopWork"];
 export const MEMORY_TOOLS: ToolName[] = ["remember", "search_memory", "forget", "update_reminder"];
+/** Only while the user has their Gmail connected. */
+export const MAIL_TOOLS = Object.keys(mailTools) as (keyof typeof mailTools)[];
 /** Only while the user is on a voice call. */
 export const LINE_TOOLS: ToolName[] = ["sendToChat", "endCall"];
 
@@ -48,6 +52,14 @@ const SUBJECTS: Partial<Record<ToolName, (input: Record<string, unknown>) => str
   search_memory: searchMemorySubjectOf,
   forget: forgetSubjectOf,
   update_reminder: updateReminderSubjectOf,
+  search_mail: queryOf,
+  read_mail: () => null,
+  send_mail: recipientsOf,
+  reply_mail: () => null,
+  forward_mail: recipientsOf,
+  draft_mail: () => null,
+  send_draft: () => null,
+  organize_mail: mailChangeOf,
 };
 
 /** The input is what the model wrote, so it can be anything. */
