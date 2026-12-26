@@ -13,7 +13,12 @@ import { requireSupabaseClient } from '@/lib/supabase';
 
 export interface ChatApi {
   loadPage: (before?: number) => Promise<ChatPage>;
-  send: (message: { id: string; replyId: string; text: string }) => Promise<ChatMessage[]>;
+  send: (message: {
+    id: string;
+    replyId: string;
+    text: string;
+    attachmentIds: string[];
+  }) => Promise<ChatMessage[]>;
   act: (replyId: string, action: 'pause' | 'resume') => Promise<AssistantMessage>;
   replace: (replyId: string, newId: string) => Promise<AssistantMessage>;
   read: (replyId: string, signal: AbortSignal) => Promise<AssistantMessage>;
@@ -105,16 +110,17 @@ async function send<T>(
   }
 }
 
-async function authorizedFetch(
+export async function authorizedFetch(
   userId: string,
   path: string,
-  init: { method?: string; body?: string; signal: AbortSignal },
+  init: { method?: string; body?: string | Blob; type?: string; signal: AbortSignal },
 ) {
+  const { type = 'application/json', ...options } = init;
   const { auth } = requireSupabaseClient();
   const fetchAs = (accessToken: string) =>
     fetch(`${apiBaseUrl}/chat${path}`, {
-      ...init,
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      ...options,
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': type },
     });
 
   const { data } = await auth.getSession();
@@ -133,11 +139,15 @@ async function authorizedFetch(
   if (response.ok) return response;
 
   const isRefusal = response.status < 500 && response.status !== 408 && response.status !== 429;
-  throw new ChatError(isRefusal ? 'rejected' : 'unreachable', `Status ${response.status}`);
+  throw new ChatError(
+    isRefusal ? 'rejected' : 'unreachable',
+    `Status ${response.status}`,
+    response.status,
+  );
 }
 
 /** Aborts when the caller does, or when `extend` is not called in time. */
-function watchSilence(signal: AbortSignal | undefined, firstMs: number) {
+export function watchSilence(signal: AbortSignal | undefined, firstMs: number) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   let hasExpired = false;

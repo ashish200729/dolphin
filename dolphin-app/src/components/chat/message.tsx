@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
+import { MessageFiles } from '@/components/chat/attachments';
 import { CallCard } from '@/components/chat/call-card';
 import { Reply } from '@/components/chat/reply';
 import { ReplyTray, StepList } from '@/components/chat/reply-tray';
@@ -31,11 +32,21 @@ export function UserMessageView({ message, session, getDrop }: UserMessageViewPr
   const [isJustSent] = useState(message.delivery === 'sending');
   if (message.call) return <CallCard call={message.call} />;
 
+  const { text, attachments = [] } = message;
   const words = (
-    <View aria-label="You" role="article" className="px-3.5 py-2">
-      <Text selectable variant="message" className="web:wrap-anywhere">
-        {message.text}
-      </Text>
+    <View aria-label="You" role="article">
+      {attachments.length > 0 ? (
+        <View className={cn('p-1.5', text && 'pb-0')}>
+          <MessageFiles files={attachments} />
+        </View>
+      ) : null}
+      {text ? (
+        <View className="px-3.5 py-2">
+          <Text selectable variant="message" className="web:wrap-anywhere">
+            {text}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 

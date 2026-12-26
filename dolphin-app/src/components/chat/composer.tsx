@@ -1,19 +1,25 @@
-import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, memo, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Platform, Pressable, TextInput, type TextInputKeyPressEvent, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 
+import { DraftFiles } from '@/components/chat/draft-files';
 import { SEND_BUTTON_ID } from '@/components/chat/take-off';
 import { IconButton, type IconButtonProps } from '@/components/ui/button';
 import { Glass } from '@/components/ui/glass';
-import { EASE_OUT, Reveal, SPRING } from '@/components/ui/motion';
+import { Icon } from '@/components/ui/icon';
+import { EASE_OUT, Press, Reveal, SPRING } from '@/components/ui/motion';
+import { cn, FOCUS_RING, HOVER } from '@/components/ui/styles';
 import { Text } from '@/components/ui/text';
-import type { ReplyStatus } from '@/lib/chat/types';
+import { MOST_FILES } from '@/lib/attachments/file-kind';
+import { FILE_SOURCES, type FileSource, PickError } from '@/lib/attachments/pick';
+import type { Attachment, ReplyStatus } from '@/lib/chat/types';
 import { forgetFirstTask, readFirstTask } from '@/lib/first-task';
+import { useDraft, useDraftState } from '@/providers/attachments-provider';
 
 interface ComposerProps {
   isReady: boolean;
   replyStatus: ReplyStatus | null;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachments: Attachment[]) => void;
   onPause: () => void;
   onResume: () => void;
   isOnCall: boolean;
@@ -59,29 +65,83 @@ export const Composer = memo(function Composer({
   const [text, setText] = useState(readFirstTask);
   const [isFocused, setIsFocused] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
+  const draft = useDraft();
+  const { files, notice } = useDraftState();
+  const [isPicking, setIsPicking] = useState(false);
+  /** The user has sent the message, and a file of it is still on its way to the server. */
+  const [isWaiting, setIsWaiting] = useState(false);
   const trimmedText = text.trim();
+  const hasContent = trimmedText !== '' || files.length > 0;
   const excess = trimmedText.length - MAX_LENGTH;
-  const canSend = isReady && trimmedText !== '' && excess <= 0;
+  const failed = files.filter(({ status }) => status === 'failed').length;
+  const isUploading = files.some(({ status }) => status === 'uploading');
+  const canSend = isReady && hasContent && excess <= 0 && failed === 0 && !isWaiting;
 
   useEffect(forgetFirstTask, []);
 
+  function deliver() {
+    onSend(trimmedText, draft.take());
+    setText('');
+    setIsPicking(false);
+  }
+
   function handleSend() {
-    if (canSend) {
-      onSend(trimmedText);
-      setText('');
+    if (!canSend) return;
+    if (!isUploading) return deliver();
+    draft.tell(null);
+    setIsWaiting(true);
+  }
+
+  const sendOnceThere = useEffectEvent(() => {
+    const { files, notice } = draft.getState();
+    setIsWaiting(false);
+    // Without a file that the server refused, it would not be the message that the user meant.
+    const isWhole = notice === null && files.every(({ status }) => status === 'ready');
+    if (isWhole && excess <= 0 && (trimmedText || files.length > 0)) deliver();
+  });
+  useEffect(() => {
+    if (!isWaiting) return;
+    let isOver = false;
+    const check = () => {
+      if (isOver || draft.getState().files.some(({ status }) => status === 'uploading')) return;
+      // Sending it empties the draft, which would call this again.
+      isOver = true;
+      sendOnceThere();
+    };
+    const unsubscribe = draft.subscribe(check);
+    // The last file may have arrived just before this listens.
+    queueMicrotask(check);
+    return () => {
+      isOver = true;
+      unsubscribe();
+    };
+  }, [draft, isWaiting]);
+
+  async function pickFrom({ pick }: FileSource) {
+    setIsPicking(false);
+    try {
+      draft.add(await pick());
+    } catch (error) {
+      console.warn(error);
+      draft.tell(error instanceof PickError ? error.message : 'This could not be opened. Try again.');
     }
+  }
+
+  function handlePlus() {
+    if (FILE_SOURCES.length === 1) void pickFrom(FILE_SOURCES[0]);
+    else setIsPicking(!isPicking);
   }
 
   /** One button for the whole chat: it always does what makes sense now, or stays away. */
   function mainAction(): Pick<IconButtonProps, 'icon' | 'label' | 'onPress' | 'disabled'> {
-    if (!trimmedText && replyStatus === 'working') {
+    if (!hasContent && replyStatus === 'working') {
       return { icon: 'pause', label: 'Pause', onPress: onPause };
     }
-    if (!trimmedText && replyStatus === 'paused') {
+    if (!hasContent && replyStatus === 'paused') {
       return { icon: 'play', label: 'Resume', onPress: onResume };
     }
-    if (!trimmedText && isOnCall) return { icon: 'hangUp', label: 'Hang up', onPress: onHangUp };
-    if (!trimmedText) return { icon: 'phone', label: 'Call Dolphin', onPress: onCall, disabled: !isReady };
+    if (!hasContent && isOnCall) return { icon: 'hangUp', label: 'Hang up', onPress: onHangUp };
+    if (!hasContent) return { icon: 'phone', label: 'Call Dolphin', onPress: onCall, disabled: !isReady };
     return { icon: 'arrowUp', label: 'Send', onPress: handleSend, disabled: !canSend };
   }
 
@@ -96,16 +156,38 @@ export const Composer = memo(function Composer({
   }
 
   const action = mainAction();
-  const isButtonShown = !action.disabled || trimmedText !== '';
+  const isButtonShown = !action.disabled || hasContent;
+  const problem =
+    excess > 0
+      ? `Too long to send. Shorten it by ${excess.toLocaleString()} characters.`
+      : failed > 0
+        ? `${failed === 1 ? 'A file' : `${failed} files`} did not upload. Try again, or remove it.`
+        : notice;
 
   return (
     <View>
       <Glass radius={RADIUS} isFocused={isFocused}>
+        <Reveal>
+          {files.length > 0 ? (
+            <DraftFiles files={files} onRemove={draft.remove} onRetry={draft.retry} />
+          ) : null}
+        </Reveal>
+        <Reveal>
+          {isPicking ? <SourcePicker onPick={(source) => void pickFrom(source)} /> : null}
+        </Reveal>
         <Pressable
           accessible={false}
           onPress={() => inputRef.current?.focus()}
           tabIndex={-1}
-          className="flex-row items-end py-[5px] pl-5 pr-[7px] web:cursor-text web:outline-none">
+          className="flex-row items-end px-[7px] py-[5px] web:cursor-text web:outline-none">
+          <View className="my-0.5 mr-1.5">
+            <IconButton
+              icon={isPicking ? 'close' : 'plus'}
+              label={isPicking ? 'Close' : 'Attach photos and files'}
+              onPress={handlePlus}
+              disabled={!isPicking && files.length >= MOST_FILES}
+            />
+          </View>
           <Animated.View
             style={[
               { flex: 1, height, overflow: 'hidden' },
@@ -151,16 +233,35 @@ export const Composer = memo(function Composer({
         </Pressable>
       </Glass>
       <Reveal>
-        {excess > 0 ? (
+        {problem ? (
           <Text
             accessibilityLiveRegion="polite"
             variant="note"
             tone="destructive"
             className="pt-2 text-center tabular-nums">
-            Too long to send. Shorten it by {excess.toLocaleString()} characters.
+            {problem}
           </Text>
         ) : null}
       </Reveal>
     </View>
   );
 });
+
+/** On a phone, where photos, the camera and files are three different places. */
+function SourcePicker({ onPick }: { onPick: (source: FileSource) => void }) {
+  return (
+    <View className="flex-row gap-2 px-2.5 pb-1 pt-2.5">
+      {FILE_SOURCES.map((source) => (
+        <Press
+          key={source.title}
+          accessibilityRole="button"
+          onPress={() => onPick(source)}
+          className={cn('flex-1 rounded-2xl', FOCUS_RING)}
+          surfaceClassName={cn('h-16 items-center justify-center gap-1 rounded-2xl bg-muted', HOVER)}>
+          <Icon name={source.icon} size={20} className="text-foreground" />
+          <Text variant="status">{source.title}</Text>
+        </Press>
+      ))}
+    </View>
+  );
+}

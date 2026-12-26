@@ -127,6 +127,25 @@ describe('ChatSession', () => {
     assert.equal(messages[0].role === 'user' && messages[0].delivery, undefined);
   });
 
+  it('sends the files of a message, also when it is sent again', TEST, async () => {
+    const api = createApi();
+    api.send.mock.mockImplementationOnce(rejected);
+    const session = open(api);
+    await until(session, isReady);
+
+    const file = { id: 'f', name: 'a.pdf', kind: 'pdf' as const, size: 1, width: null, height: null };
+    session.send('', [file]);
+    const { messages } = await until(session, (state) =>
+      state.messages.some((message) => message.role === 'user' && message.delivery === 'failed'),
+    );
+    const unsent = messages.find((message) => message.role === 'user');
+    assert.deepEqual(unsent?.role === 'user' && unsent.attachments, [file]);
+
+    session.sendAgain(messages[0].id);
+    await until(session, lastIs('finished'));
+    assert.deepEqual(api.send.mock.calls.map(({ arguments: [{ attachmentIds }] }) => attachmentIds), [['f'], ['f']]);
+  });
+
   it('sends again with the same ids when an answer is lost', TEST, async () => {
     const api = createApi();
     api.send.mock.mockImplementationOnce(lost);

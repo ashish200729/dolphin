@@ -4,7 +4,7 @@ const QUESTIONS = [
   {
     question: 'What can I hand over today?',
     answer:
-      'Anything that takes looking up, thinking through or writing: research, comparisons, plans, letters, translations, explanations and code. It cannot send email, use your calendar, set reminders or open your files yet. Ask for one of those, and it tells you so.',
+      'Anything that takes looking up, thinking through or writing: research, comparisons, plans, letters, translations, explanations and code. It also reads the photos and files you send it. It cannot send email, use your calendar or set reminders yet. Ask for one of those, and it tells you so.',
   },
   {
     question: 'What happens to the task I type here?',

@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { Tabs } from 'expo-router/js-tabs';
 
+import { DropZone } from '@/components/shell/drop-zone';
 import { Shell } from '@/components/shell/shell';
 import { TabNews } from '@/components/shell/tab-news';
 import { syncPushNotifications } from '@/lib/notifications';
 import { useAuth } from '@/providers/auth-provider';
+import { AttachmentsProvider } from '@/providers/attachments-provider';
 import { CallProvider } from '@/providers/call-provider';
 import { ChatProvider } from '@/providers/chat-provider';
 
@@ -24,16 +26,19 @@ export default function AppLayout() {
   return (
     <ChatProvider key={user.id} userId={user.id}>
       <CallProvider userId={user.id}>
-        <TabNews />
-        <Shell>
-          <Tabs screenOptions={{ headerShown: false }} tabBar={() => null}>
-            <Tabs.Screen name="chat" />
-            <Tabs.Screen name="tasks" />
-            <Tabs.Screen name="memory" />
-            <Tabs.Screen name="connections" />
-            <Tabs.Screen name="settings" />
-          </Tabs>
-        </Shell>
+        <AttachmentsProvider userId={user.id}>
+          <TabNews />
+          <Shell>
+            <Tabs screenOptions={{ headerShown: false }} tabBar={() => null}>
+              <Tabs.Screen name="chat" />
+              <Tabs.Screen name="tasks" />
+              <Tabs.Screen name="memory" />
+              <Tabs.Screen name="connections" />
+              <Tabs.Screen name="settings" />
+            </Tabs>
+          </Shell>
+          <DropZone />
+        </AttachmentsProvider>
       </CallProvider>
     </ChatProvider>
   );

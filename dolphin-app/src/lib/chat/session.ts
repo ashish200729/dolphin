@@ -9,7 +9,14 @@ import {
 } from '@/lib/chat/changes';
 import { isFinal, SIGNED_OUT, toChatError } from '@/lib/chat/errors';
 import { followReply, wait } from '@/lib/chat/follow';
-import type { AssistantMessage, ChatMessage, ChatPage, UserMessage, Work } from '@/lib/chat/types';
+import type {
+  AssistantMessage,
+  Attachment,
+  ChatMessage,
+  ChatPage,
+  UserMessage,
+  Work,
+} from '@/lib/chat/types';
 import type { Message } from '@/lib/message';
 
 export interface ChatState {
@@ -144,11 +151,19 @@ export class ChatSession {
     }
   };
 
-  send = (text: string): void => {
+  /** The files have to be on the server by now. */
+  send = (text: string, attachments: Attachment[] = []): void => {
     const [id, replyId] = [this.createId(), this.createId()];
     const createdAt = new Date().toISOString();
     this.deliver(
-      { id, role: 'user', text, createdAt, delivery: 'sending' },
+      {
+        id,
+        role: 'user',
+        text,
+        createdAt,
+        delivery: 'sending',
+        ...(attachments.length > 0 && { attachments }),
+      },
       emptyReply(replyId, createdAt),
     );
   };
@@ -199,9 +214,10 @@ export class ChatSession {
   };
 
   private deliver(message: UserMessage, reply: AssistantMessage): void {
-    const { id, text } = message;
+    const { id, text, attachments = [] } = message;
+    const attachmentIds = attachments.map((file) => file.id);
     this.change({ type: 'send', message, reply }, () =>
-      this.api.send({ id, replyId: reply.id, text }),
+      this.api.send({ id, replyId: reply.id, text, attachmentIds }),
     );
   }
 

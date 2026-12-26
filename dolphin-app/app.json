@@ -46,6 +46,15 @@
           ]
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Dolphin looks at the photos you send it.",
+          "cameraPermission": "Dolphin looks at the photos you take for it.",
+          "microphonePermission": "Dolphin listens while you are on a call with it."
+        }
+      ],
+      "expo-document-picker",
       "expo-asset",
       "expo-notifications"
     ],

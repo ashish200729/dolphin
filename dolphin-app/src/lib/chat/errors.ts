@@ -11,10 +11,13 @@ export type ChatErrorKind = 'unreachable' | 'held-back' | 'signed-out' | 'reject
 
 export class ChatError extends Error {
   readonly kind: ChatErrorKind;
+  /** What the server answered, if it did. */
+  readonly status: number | null;
 
-  constructor(kind: ChatErrorKind, message: string = kind) {
+  constructor(kind: ChatErrorKind, message: string = kind, status: number | null = null) {
     super(message);
     this.kind = kind;
+    this.status = status;
   }
 }
 

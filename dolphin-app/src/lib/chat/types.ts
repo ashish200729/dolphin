@@ -42,6 +42,20 @@ export type ReplyFailure =
   | 'interrupted'
   | 'internal';
 
+export type FileKind = 'image' | 'pdf' | 'document' | 'spreadsheet' | 'slides' | 'text';
+
+/** A file that belongs to a message. What is in it stays on the server. */
+export interface Attachment {
+  id: string;
+  name: string;
+  kind: FileKind;
+  /** In bytes. */
+  size: number;
+  /** Only for pictures, so that there is room for one before it has loaded. */
+  width: number | null;
+  height: number | null;
+}
+
 export interface UserMessage {
   id: string;
   role: 'user';
@@ -49,6 +63,7 @@ export interface UserMessage {
   createdAt: string;
   /** Set until the server has the message. */
   delivery?: 'sending' | 'failed';
+  attachments?: Attachment[];
   /** Only for a voice call, which has no text. */
   call?: { seconds: number; isLive: boolean };
 }
