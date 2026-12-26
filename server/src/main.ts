@@ -11,12 +11,7 @@ async function bootstrap() {
     forceCloseConnections: true,
   });
   app.enableShutdownHooks();
-  app.useBodyParser("json", {
-    limit: "1mb",
-    verify: (req: { rawBody?: Buffer }, _res: unknown, buf: Buffer) => {
-      req.rawBody = buf;
-    },
-  });
+  app.useBodyParser("json", { limit: "1mb" });
   app.enableCors();
   const rawPort = (process.env.PORT ?? "").trim();
   const parsedPort = rawPort.length > 0 ? Number(rawPort) : Number.NaN;

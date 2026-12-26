@@ -113,6 +113,12 @@ export class MemoryService {
     sourceMessageIds: string[],
     { replyId, saidAt }: { replyId?: string; saidAt?: Date },
   ): Promise<Record<string, unknown>> {
+    // Whoever writes a mail could otherwise give Dolphin a rule for good. A reminder of a bill is fine.
+    if (input.type !== "prospective" && replyId && (await this.store.hasUsedConnection(userId, replyId))) {
+      throw new Error(
+        "Not saved. Only a reminder can be saved while you look at mails. When the user asked for it, ask them to say it once more by itself.",
+      );
+    }
     const { memory, replaced, warning } = await this.store.saveMemory(userId, input, sourceMessageIds, { replyId, saidAt });
     if (warning) return { saved: false, message: warning };
     return {

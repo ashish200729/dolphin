@@ -16,12 +16,14 @@ import {
   agentTools,
   isHidden,
   LINE_TOOLS,
+  MAIL_TOOLS,
   MEMORY_TOOLS,
   READING_TOOLS,
   type ToolName,
   visibleTextOf,
   WORK_TOOLS,
 } from "../tools/index.ts";
+import type { MailAccess } from "../tools/mail-access.ts";
 import type { MemoryAccess } from "../tools/memory-access.ts";
 import { withoutUnknownLinks } from "../tools/read-web-pages.ts";
 import { createWebAccess } from "../tools/web-access.ts";
@@ -240,6 +242,10 @@ function toolCallsIn(steps: ModelMessage[]): string[] {
   });
 }
 
+function sharedBy<Name extends string, Shared>(tools: readonly Name[], shared: Shared): Record<Name, Shared> {
+  return Object.fromEntries(tools.map((name) => [name, shared])) as Record<Name, Shared>;
+}
+
 /** Only Dolphin itself may change anything, in the chat or on a call. A helper reads web pages, so it must not get to the user's memory. */
 function toolsFor(
   role: PromptRole,
@@ -248,7 +254,8 @@ function toolsFor(
     hasDesk,
     hasLine,
     hasMemory,
-  }: { mustAnswer: boolean; hasDesk: boolean; hasLine: boolean; hasMemory: boolean },
+    hasMail,
+  }: { mustAnswer: boolean; hasDesk: boolean; hasLine: boolean; hasMemory: boolean; hasMail: boolean },
 ): ToolName[] {
   if (ROLES_WITHOUT_TOOLS.includes(role)) return [];
   if (mustAnswer) return ["getCurrentTime"];
@@ -257,6 +264,7 @@ function toolsFor(
     ...READING_TOOLS,
     ...(hasDesk ? WORK_TOOLS : []),
     ...(hasMemory ? MEMORY_TOOLS : []),
+    ...(hasMail && role === "dolphin" ? MAIL_TOOLS : []),
     ...(hasLine ? LINE_TOOLS : []),
   ];
 }
@@ -274,7 +282,7 @@ interface StepInput
       | "timeZone"
       | "memoryContext"
       | "memoryAccess"
-      | "connectorTools"
+      | "mail"
     > {
   /** The starter only says that work has begun. */
   role?: PromptRole;
@@ -307,7 +315,7 @@ async function* streamStep({
   timeZone,
   memoryContext,
   memoryAccess,
-  connectorTools,
+  mail,
   mustAnswer,
   wrapUpAt,
   mostTokens,
@@ -318,25 +326,13 @@ async function* streamStep({
   const textToContinue = withoutLastWord(textBefore);
   const desk = openDesk?.();
   const webAccess = createWebAccess(userId, steps, { wrapUpAt, hasDesk: desk !== undefined });
-  const hasConnectors =
-    role === "dolphin" && !mustAnswer && connectorTools !== undefined && Object.keys(connectorTools).length > 0;
-  const mergedTools = hasConnectors ? { ...agentTools, ...connectorTools } : agentTools;
-  const baseActive = toolsFor(role, {
-    mustAnswer,
-    hasDesk: desk !== undefined,
-    hasLine: line !== undefined,
-    hasMemory: memoryAccess !== undefined,
-  });
-  const activeTools = hasConnectors
-    ? ([...baseActive, ...Object.keys(connectorTools)] as ToolName[])
-    : baseActive;
   const result = streamText({
     model: resolveModel(),
     instructions: instructionsFor(role, new Date(), {
       underWay: await desk?.describe(),
       memory: memoryAccess && (memoryContext ?? ""),
       timeZone,
-      hasConnectors,
+      mailAccount: mail?.account,
       style,
     }),
     messages: fitContext(
@@ -352,10 +348,16 @@ async function* streamStep({
       ],
       mostTokens,
     ),
-    tools: mergedTools,
+    tools: agentTools,
     // Sarvam goes on calling tools when it has used some before. Without any on offer, it writes the
     // calls into its answer, so it always keeps the one that does no harm.
-    activeTools,
+    activeTools: toolsFor(role, {
+      mustAnswer,
+      hasDesk: desk !== undefined,
+      hasLine: line !== undefined,
+      hasMemory: memoryAccess !== undefined,
+      hasMail: mail !== undefined,
+    }),
     toolsContext: {
       searchWeb: webAccess,
       readWebPages: webAccess,
@@ -370,6 +372,8 @@ async function* streamStep({
       search_memory: memoryAccess as MemoryAccess,
       forget: memoryAccess as MemoryAccess,
       update_reminder: memoryAccess as MemoryAccess,
+      // Nor these without a mailbox.
+      ...sharedBy(MAIL_TOOLS, mail as MailAccess),
     },
     repairToolCall,
     ...(ROLES_IN_A_HURRY.includes(role) && { providerOptions: WITHOUT_THINKING }),

@@ -251,8 +251,6 @@ model Reminder {
   repeatRule    String?             @map("repeat_rule")
   needsApproval Boolean             @default(false) @map("needs_approval")
   status             ReminderStatus      @default(pending)
-  /// Set when this reminder originated from a connected external source (e.g. email).
-  sourceConnectionId Uuid?               @map("source_connection_id")
   lastRunAt          DateTime?           @map("last_run_at")
   createdAt     DateTime            @default(now()) @map("created_at")
   updatedAt     DateTime            @onCreate(now()) @onUpdate(now()) @map("updated_at")
@@ -301,93 +299,41 @@ model PushToken {
   @@map("push_tokens")
 }
 
-/// External connector connections (e.g. Gmail via Composio).
-/// Credentials (access/refresh tokens) live exclusively at the vendor.
+/// Another app of the user that Dolphin can use, such as their Gmail. The keys to it stay at Composio.
 model ConnectorConnection {
-  id                 Uuid     @id
-  userId             Uuid     @map("user_id")
-  connectorId        String   @map("connector_id")
-  capability         String
-  vendor             String   @default("composio")
-  vendorConnectionId String   @unique @map("vendor_connection_id")
-  externalAccount    String   @map("external_account")
-  scopes             String[]
-  /// active | reconnect_required | revoking | disconnected
-  status             String   @default("active")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @onCreate(now()) @onUpdate(now()) @map("updated_at")
+  id                 Uuid      @id
+  userId             Uuid      @map("user_id")
+  /// See `CONNECTORS`.
+  connectorId        String    @map("connector_id")
+  /// What Composio calls the account. The app and the model never see it.
+  vendorConnectionId String    @unique @map("vendor_connection_id")
+  /// The address of the account.
+  externalAccount    String    @map("external_account")
+  /// active, or reconnect when it no longer lets us in.
+  status             String    @default("active")
+  newMailAlerts      Boolean   @default(false) @map("new_mail_alerts")
+  mailCheckedAt      DateTime? @map("mail_checked_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @onCreate(now()) @onUpdate(now()) @map("updated_at")
 
-  @@unique([userId, capability])
-  @@index([userId])
+  @@unique([userId, connectorId])
   @@map("connections")
 }
 
-/// Single-use, short-lived OAuth connection attempts for identity verification.
+/// The user was sent off to connect an app. When they come back, this says who began it.
 model ConnectionAttempt {
   id                 Uuid     @id
   userId             Uuid     @map("user_id")
   connectorId        String   @map("connector_id")
   vendorConnectionId String   @map("vendor_connection_id")
-  returnUrl          String   @map("return_url")
-  /// pending | completed | failed | expired
-  status             String   @default("pending")
   expiresAt          DateTime @map("expires_at")
   createdAt          DateTime @default(now()) @map("created_at")
 
-  @@index([userId, status])
-  @@index([vendorConnectionId])
+  @@index([userId, vendorConnectionId])
   @@map("connection_attempts")
 }
 
-/// Approval queue for high-risk or bulk connector actions.
-/// Snapshots are encrypted at rest and executed verbatim after user approval.
-model PendingAction {
-  id                Uuid              @id
-  userId            Uuid              @map("user_id")
-  connectionId      Uuid              @map("connection_id")
-  capability        String
-  connectorId       String            @map("connector_id")
-  action            String
-  preview           Json(storage: jsonb)
-  encryptedSnapshot String            @map("encrypted_snapshot")
-  /// pending | approved | executing | executed | failed | unknown | rejected | expired
-  status            String            @default("pending")
-  result            Json(storage: jsonb)?
-  errorCode         String?           @map("error_code")
-  expiresAt         DateTime          @map("expires_at")
-  decidedAt         DateTime?         @map("decided_at")
-  executedAt        DateTime?         @map("executed_at")
-  createdAt         DateTime          @default(now()) @map("created_at")
-  updatedAt         DateTime          @onCreate(now()) @onUpdate(now()) @map("updated_at")
-
-  @@index([userId, status, createdAt])
-  @@index([connectionId, status])
-  @@map("pending_actions")
-}
-
-/// Per-connection opt-in routine preferences and polling cursor.
-model ConnectorSetting {
-  id                  Uuid      @id
-  userId              Uuid      @map("user_id")
-  connectionId        Uuid      @unique @map("connection_id")
-  connectorId         String    @map("connector_id")
-  routinesEnabled     Boolean   @default(false) @map("routines_enabled")
-  checkIntervalHours  Int       @default(3) @map("check_interval_hours")
-  urgentNotifications Boolean   @default(true) @map("urgent_notifications")
-  dailySummaryEnabled Boolean   @default(false) @map("daily_summary_enabled")
-  dailySummaryTime    String    @default("08:00") @map("daily_summary_time")
-  timezone            String    @default("Asia/Kolkata")
-  lastCheckedAt       DateTime? @map("last_checked_at")
-  lastSummaryDate     String?   @map("last_summary_date")
-  notifiedItemIds     String[]  @map("notified_item_ids")
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @onCreate(now()) @onUpdate(now()) @map("updated_at")
-
-  @@index([userId, connectorId])
-  @@map("connector_settings")
-}
-
-/// Content-free audit log of connector actions.
+/// What Dolphin sent and changed in the apps of the user. Says nothing of what was in it.
 model AuditLogEntry {
   id           Uuid     @id
   userId       Uuid     @map("user_id")
@@ -395,10 +341,8 @@ model AuditLogEntry {
   connectorId  String   @map("connector_id")
   action       String
   targetIds    String[] @map("target_ids")
-  /// completed | failed | unknown | pending_approval | rejected | expired | revoked
+  /// started, completed, partly, failed, or uncertain when nobody knows.
   result       String
-  vendorLogId  String?  @map("vendor_log_id")
-  errorCode    String?  @map("error_code")
   createdAt    DateTime @default(now()) @map("created_at")
 
   @@index([userId, createdAt])

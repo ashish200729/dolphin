@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
@@ -20,6 +20,7 @@ import { JobService } from "../jobs/job.service.ts";
 import { lastTextOf } from "../jobs/reports.ts";
 import { MemoryService } from "../memory/memory.service.ts";
 import type { MemoryItem } from "../memory/memory.types.ts";
+import { uuidOf } from "../uuid-of.ts";
 import { EARLIER_MESSAGES, toCallContext, toChatNote } from "./call-context.ts";
 import { type CallKey, CallStore, type Saved } from "./call.store.ts";
 import { Conversation, type EndReason, type Phone } from "./conversation.ts";
@@ -490,9 +491,4 @@ function countJobs(messages: ModelMessage[]): number {
       }, 0)
     );
   }, 0);
-}
-
-function uuidOf(text: string): string {
-  const hex = createHash("sha256").update(text).digest("hex");
-  return hex.replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
 }

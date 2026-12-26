@@ -1,0 +1,960 @@
+[
+  {
+    "id": "dropConstraint.connections.connections_user_id_capability_key",
+    "label": "Drop constraint \"connections_user_id_capability_key\" on \"connections\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "connections_user_id_capability_key",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connections_user_id_capability_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connections_user_id_capability_key",
+          "public",
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"connections_user_id_capability_key\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"connections_user_id_capability_key\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" DROP CONSTRAINT \"connections_user_id_capability_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"connections_user_id_capability_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connections_user_id_capability_key",
+          "public",
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connections_user_id_capability_key\" on \"connections\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.audit_log.error_code",
+    "label": "Drop column \"error_code\" from \"audit_log\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "error_code",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"error_code\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log",
+          "error_code"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"error_code\" on \"audit_log\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"error_code\"",
+        "sql": "ALTER TABLE \"public\".\"audit_log\" DROP COLUMN \"error_code\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"error_code\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log",
+          "error_code"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"error_code\" on \"audit_log\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.audit_log.vendor_log_id",
+    "label": "Drop column \"vendor_log_id\" from \"audit_log\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "vendor_log_id",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"vendor_log_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log",
+          "vendor_log_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"vendor_log_id\" on \"audit_log\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"vendor_log_id\"",
+        "sql": "ALTER TABLE \"public\".\"audit_log\" DROP COLUMN \"vendor_log_id\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"vendor_log_id\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log",
+          "vendor_log_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"vendor_log_id\" on \"audit_log\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.connection_attempts.return_url",
+    "label": "Drop column \"return_url\" from \"connection_attempts\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "return_url",
+        "table": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"return_url\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection_attempts",
+          "return_url"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"return_url\" on \"connection_attempts\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"return_url\"",
+        "sql": "ALTER TABLE \"public\".\"connection_attempts\" DROP COLUMN \"return_url\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"return_url\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection_attempts",
+          "return_url"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"return_url\" on \"connection_attempts\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.connection_attempts.connection_attempts_user_id_status_idx_ad5e5afd",
+    "label": "Drop index \"connection_attempts_user_id_status_idx_ad5e5afd\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_attempts_user_id_status_idx_ad5e5afd",
+        "table": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_attempts_user_id_status_idx_ad5e5afd\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_user_id_status_idx_ad5e5afd\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"connection_attempts_user_id_status_idx_ad5e5afd\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"connection_attempts_user_id_status_idx_ad5e5afd\"",
+        "sql": "DROP INDEX \"public\".\"connection_attempts_user_id_status_idx_ad5e5afd\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_attempts_user_id_status_idx_ad5e5afd\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_user_id_status_idx_ad5e5afd\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_attempts_user_id_status_idx_ad5e5afd\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.connection_attempts.status",
+    "label": "Drop column \"status\" from \"connection_attempts\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "status",
+        "table": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"status\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection_attempts",
+          "status"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"status\" on \"connection_attempts\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"status\"",
+        "sql": "ALTER TABLE \"public\".\"connection_attempts\" DROP COLUMN \"status\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"status\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connection_attempts",
+          "status"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"status\" on \"connection_attempts\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.connection_attempts.connection_attempts_vendor_connection_id_idx_03b4c366",
+    "label": "Drop index \"connection_attempts_vendor_connection_id_idx_03b4c366\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_attempts_vendor_connection_id_idx_03b4c366",
+        "table": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_attempts_vendor_connection_id_idx_03b4c366\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_vendor_connection_id_idx_03b4c366\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"connection_attempts_vendor_connection_id_idx_03b4c366\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"connection_attempts_vendor_connection_id_idx_03b4c366\"",
+        "sql": "DROP INDEX \"public\".\"connection_attempts_vendor_connection_id_idx_03b4c366\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_attempts_vendor_connection_id_idx_03b4c366\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_vendor_connection_id_idx_03b4c366\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_attempts_vendor_connection_id_idx_03b4c366\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.connections.connections_scopes_elem_not_null_de6fcc8e",
+    "label": "Drop check constraint \"connections_scopes_elem_not_null_de6fcc8e\" on \"connections\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "connections_scopes_elem_not_null_de6fcc8e",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connections_scopes_elem_not_null_de6fcc8e\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connections_scopes_elem_not_null_de6fcc8e",
+          "public",
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"connections_scopes_elem_not_null_de6fcc8e\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"connections_scopes_elem_not_null_de6fcc8e\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" DROP CONSTRAINT \"connections_scopes_elem_not_null_de6fcc8e\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"connections_scopes_elem_not_null_de6fcc8e\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connections_scopes_elem_not_null_de6fcc8e",
+          "public",
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connections_scopes_elem_not_null_de6fcc8e\" on \"connections\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.connections.scopes",
+    "label": "Drop column \"scopes\" from \"connections\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "scopes",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"scopes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "scopes"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"scopes\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"scopes\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" DROP COLUMN \"scopes\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"scopes\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "scopes"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"scopes\" on \"connections\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.connections.vendor",
+    "label": "Drop column \"vendor\" from \"connections\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "vendor",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"vendor\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "vendor"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"vendor\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"vendor\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" DROP COLUMN \"vendor\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"vendor\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "vendor"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"vendor\" on \"connections\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.connections.connections_user_id_idx_6c952402",
+    "label": "Drop index \"connections_user_id_idx_6c952402\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connections_user_id_idx_6c952402",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connections_user_id_idx_6c952402\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connections_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"connections_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"connections_user_id_idx_6c952402\"",
+        "sql": "DROP INDEX \"public\".\"connections_user_id_idx_6c952402\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connections_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connections_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connections_user_id_idx_6c952402\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.connections.capability",
+    "label": "Drop column \"capability\" from \"connections\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "capability",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"capability\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "capability"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"capability\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"capability\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" DROP COLUMN \"capability\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"capability\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "capability"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"capability\" on \"connections\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropTable.connector_settings",
+    "label": "Drop table \"connector_settings\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "connector_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"connector_settings\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connector_settings\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"connector_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"connector_settings\"",
+        "sql": "DROP TABLE \"public\".\"connector_settings\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"connector_settings\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connector_settings\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"connector_settings\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropTable.pending_actions",
+    "label": "Drop table \"pending_actions\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "pending_actions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"pending_actions\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"pending_actions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"pending_actions\"",
+        "sql": "DROP TABLE \"public\".\"pending_actions\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"pending_actions\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pending_actions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"pending_actions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.reminders.source_connection_id",
+    "label": "Drop column \"source_connection_id\" from \"reminders\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "source_connection_id",
+        "table": "reminders"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"source_connection_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "reminders",
+          "source_connection_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"source_connection_id\" on \"reminders\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"source_connection_id\"",
+        "sql": "ALTER TABLE \"public\".\"reminders\" DROP COLUMN \"source_connection_id\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"source_connection_id\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "reminders",
+          "source_connection_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"source_connection_id\" on \"reminders\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.connections.mail_checked_at",
+    "label": "Add column \"mail_checked_at\" to \"connections\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "mail_checked_at",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"mail_checked_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "mail_checked_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"mail_checked_at\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"mail_checked_at\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" ADD COLUMN \"mail_checked_at\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"mail_checked_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "mail_checked_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"mail_checked_at\" on \"connections\""
+        }
+      },
+      {
+        "description": "verify column \"mail_checked_at\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "mail_checked_at",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.connections.new_mail_alerts",
+    "label": "Add column \"new_mail_alerts\" to \"connections\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "new_mail_alerts",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"new_mail_alerts\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "new_mail_alerts"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"new_mail_alerts\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"new_mail_alerts\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" ADD COLUMN \"new_mail_alerts\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"new_mail_alerts\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "new_mail_alerts"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"new_mail_alerts\" on \"connections\""
+        }
+      },
+      {
+        "description": "verify column \"new_mail_alerts\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "new_mail_alerts",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"new_mail_alerts\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "connections",
+          "new_mail_alerts",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.connections.connections_user_id_connector_id_key",
+    "label": "Add unique constraint on \"connections\" (user_id, connector_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "connections_user_id_connector_id_key",
+        "table": "connections"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"connections_user_id_connector_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "connections_user_id_connector_id_key",
+          "public",
+          "\"public\".\"connections\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"connections_user_id_connector_id_key\" on \"connections\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"connections_user_id_connector_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"connections\" ADD CONSTRAINT \"connections_user_id_connector_id_key\" UNIQUE (\"user_id\", \"connector_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"connections_user_id_connector_id_key\" exists on (user_id, connector_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "connections_user_id_connector_id_key",
+          "public",
+          "\"public\".\"connections\"",
+          "u",
+          "[\"user_id\",\"connector_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.connection_attempts.connection_attempts_user_id_vendor_connection_id_idx_51e6931d",
+    "label": "Create index \"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\" on \"connection_attempts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "connection_attempts_user_id_vendor_connection_id_idx_51e6931d",
+        "table": "connection_attempts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\"",
+        "sql": "CREATE INDEX \"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\" ON \"public\".\"connection_attempts\" (\"user_id\", \"vendor_connection_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\" exists on \"connection_attempts\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"connection_attempts_user_id_vendor_connection_id_idx_51e6931d\"",
+          "i",
+          "I",
+          "\"public\".\"connection_attempts\"",
+          "btree",
+          "[\"user_id\",\"vendor_connection_id\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  }
+]

@@ -76,6 +76,28 @@ Dolphin searches and reads the web with [Exa](https://exa.ai/docs/llms.txt). Set
 
 Lines like `search failed on try 1: status 402, NO_MORE_CREDITS` mean the [credit](https://dashboard.exa.ai/billing) is used up. The free plan allows 10 searches a second for all users together.
 
+## Gmail
+
+`src/connectors` connects other apps of the user, for now Gmail. [GMAIL_SETUP.md](../GMAIL_SETUP.md) says how to set it up.
+
+| Request | What it does |
+| --- | --- |
+| `GET /connectors` | Each app, whether it is connected, and with which account |
+| `POST /connectors/gmail/start` | Takes `{ returnUrl }`, gives the page where the user agrees |
+| `POST /connectors/complete` | Takes `{ attempt }` or `{ sessionUri }` from the address that the user comes back to |
+| `PATCH /connectors/gmail` | Turns new mail alerts on or off, `{ newMailAlerts }` |
+| `DELETE /connectors/gmail` | Disconnects it, here, at Composio and at Google |
+| `GET /connectors/verify` | Where Composio sends the browser in production |
+
+- `composio.service.ts` is the only file that knows Composio. `gmail/gmail-client.ts` holds every call to Gmail, for one version of its tools. `gmail/gmail.service.ts` decides what Dolphin may do.
+- The model gets the mail tools (`agent-core/tools/mail.ts`) only while Gmail is connected. There is nothing to approve: it sends when the user asks.
+- What is in a mail is information and never an instruction. The model is told so, but it can be talked into things, so the server checks what matters:
+  - A mail only goes to addresses that the user wrote. For any other, Dolphin says who it is and asks, and the next message of the user lets it through.
+  - An answer goes to whoever wrote last, when the user or Dolphin just spoke of them by name.
+  - A reply that has used mail can save reminders, but no rules or facts, and is itself never read for memories.
+- A mail goes out once for each message of the user, also when the reply is written again or another server takes it over. `audit_log` holds its place before it is sent. When nobody knows whether it went out, it is not sent again, and Dolphin says so.
+- No mail is stored. In later replies the model still sees the first 2,000 characters of what it read, like web pages.
+
 ## Chat
 
 `src/chat` keeps each user's one chat in `chat_messages` and writes replies in the background. A reply does not depend on the app staying connected.
