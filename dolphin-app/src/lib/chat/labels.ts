@@ -6,66 +6,72 @@ type StepLabels = Record<ToolStep['status'], string>;
 const TOOL_LABELS: Record<string, (subject: string | null) => StepLabels> = {
   getCurrentTime: (place) => {
     const time = place ? `the time in ${place}` : 'the time';
-    return {
-      running: `Checking ${time}`,
-      done: `Checked ${time}`,
-      failed: `Could not check ${time}`,
-    };
+    return labels(`Checking ${time}`, `Checked ${time}`, `check ${time}`);
   },
   searchWeb: (query) => {
     const search = query ? `the web for “${query}”` : 'the web';
-    return {
-      running: `Searching ${search}`,
-      done: `Searched ${search}`,
-      failed: `Could not search ${search}`,
-    };
+    return labels(`Searching ${search}`, `Searched ${search}`, `search ${search}`);
   },
   readWebPages: (sites) => {
     const pages = sites ?? 'a web page';
-    return {
-      running: `Reading ${pages}`,
-      done: `Read ${pages}`,
-      failed: `Could not read ${pages}`,
-    };
+    return labels(`Reading ${pages}`, `Read ${pages}`, `read ${pages}`);
   },
   remember: (subject) => {
     const item = subject ? `“${subject}”` : 'that';
-    return {
-      running: `Saving ${item}`,
-      done: `Saved ${item}`,
-      failed: `Could not save ${item}`,
-    };
+    return labels(`Saving ${item}`, `Saved ${item}`, `save ${item}`);
   },
   search_memory: (query) => {
     const what = query ? `memory for “${query}”` : 'memory';
-    return {
-      running: `Checking ${what}`,
-      done: `Checked ${what}`,
-      failed: `Could not check ${what}`,
-    };
+    return labels(`Checking ${what}`, `Checked ${what}`, `check ${what}`);
   },
   forget: (subject) => {
     const what = subject ? `“${subject}”` : 'memory';
-    return {
-      running: `Forgetting ${what}`,
-      done: `Forgot ${what}`,
-      failed: `Could not forget ${what}`,
-    };
+    return labels(`Forgetting ${what}`, `Forgot ${what}`, `forget ${what}`);
   },
+  search_mail: (query) => {
+    const search = query ? `Gmail for “${query}”` : 'Gmail';
+    return labels(`Searching ${search}`, `Searched ${search}`, `search ${search}`);
+  },
+  read_mail: () => labels('Reading a mail', 'Read a mail', 'read the mail'),
+  send_mail: (to) => sending('mail', 'Mail', to),
+  reply_mail: () => labels('Answering the mail', 'Answered the mail', 'answer the mail'),
+  forward_mail: (to) => labels(`Forwarding${toWhom(to)}`, `Forwarded${toWhom(to)}`, 'forward the mail'),
+  draft_mail: () => labels('Saving a draft in Gmail', 'Saved a draft in Gmail', 'save the draft'),
+  send_draft: () => sending('the draft', 'The draft', null),
+  organize_mail: (change) =>
+    MAIL_CHANGES[change ?? ''] ?? labels('Tidying up your mail', 'Tidied up your mail', 'change the mail'),
   update_reminder: (action) => {
     const what = action ? `reminder (${action})` : 'reminder';
-    return {
-      running: `Updating ${what}`,
-      done: `Updated ${what}`,
-      failed: `Could not update ${what}`,
-    };
+    return labels(`Updating ${what}`, `Updated ${what}`, `update ${what}`);
   },
+};
+const MAIL_CHANGES: Record<string, StepLabels> = {
+  archive: labels('Archiving mail', 'Archived mail', 'archive mail'),
+  trash: labels('Moving mail to the trash', 'Moved mail to the trash', 'move mail to the trash'),
+  mark_spam: labels('Marking mail as spam', 'Marked mail as spam', 'mark mail as spam'),
 };
 const OTHER_TOOL: StepLabels = {
   running: 'Using a tool',
   done: 'Used a tool',
   failed: 'A tool did not work',
 };
+
+function labels(running: string, done: string, failed: string): StepLabels {
+  return { running, done, failed: `Could not ${failed}` };
+}
+
+function toWhom(recipients: string | null): string {
+  return recipients ? ` to ${recipients}` : '';
+}
+
+function sending(what: string, whatFirst: string, to: string | null): StepLabels {
+  return {
+    running: `Sending ${what}${toWhom(to)}`,
+    done: `Sent ${what}${toWhom(to)}`,
+    // Perhaps Dolphin asks first who it is for, or nobody knows whether it went out.
+    failed: `${whatFirst} was not confirmed as sent`,
+  };
+}
 
 export const THINKING = 'Thinking';
 /** The words for it as time goes by, so that nobody wonders whether it is stuck. */

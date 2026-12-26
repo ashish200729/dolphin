@@ -19,7 +19,8 @@ export function Toggle({ label, isOn, onChange, disabled = false }: ToggleProps)
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="switch"
-      accessibilityState={{ checked: isOn, disabled }}
+      // Unlike `accessibilityState`, the web knows this too.
+      aria-checked={isOn}
       disabled={disabled}
       hitSlop={10}
       onPress={() => onChange(!isOn)}

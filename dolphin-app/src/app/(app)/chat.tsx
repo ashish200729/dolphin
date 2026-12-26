@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Composer } from '@/components/chat/composer';
 import { EmptyState } from '@/components/chat/empty-state';
-import { InlineApprovalCard } from '@/components/chat/inline-approval-card';
 import { Thread, type ThreadHandle } from '@/components/chat/thread';
 import { KeyboardDock } from '@/components/keyboard/keyboard';
 import { PageTitle } from '@/components/page-title';
@@ -16,7 +15,6 @@ import { Button, IconButton } from '@/components/ui/button';
 import { Fade } from '@/components/ui/fade';
 import { Appear, TravelDot } from '@/components/ui/motion';
 import { latestReplyOf } from '@/lib/chat/changes';
-import { useAuth } from '@/providers/auth-provider';
 import { useCall } from '@/providers/call-provider';
 import { useChat } from '@/providers/chat-provider';
 
@@ -40,7 +38,6 @@ export default function ChatScreen() {
   const { width, height } = useWindowDimensions();
   const { isReady, loadError, messages, notice, session, ...thread } = useChat();
 
-  const { user } = useAuth();
   const { state: callState, call, session: callSession } = useCall();
   const isEmpty = isReady && messages.length === 0;
   const stageHeight = useStageHeight();
@@ -139,14 +136,6 @@ export default function ChatScreen() {
               <Alert tone="destructive" message={notice} />
             </View>
           ) : null}
-          <InlineApprovalCard
-            userId={user?.id}
-            replyId={replyId}
-            replyStatus={replyStatus}
-            onDecided={() => {
-              void session.open();
-            }}
-          />
           <Composer
             isReady={isReady}
             replyStatus={replyStatus}
