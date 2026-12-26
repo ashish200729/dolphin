@@ -30,7 +30,7 @@ export class MemoryService {
   /** Loads the always-loaded memory context for the system prompt and builds per-reply tool access. */
   async prepareReplyContext(
     userId: string,
-    options: { previousUserMessage?: string; currentUserMessageId?: string } = {},
+    options: { previousUserMessage?: string; currentUserMessageId?: string; saidAt?: Date; replyId?: string } = {},
   ): Promise<{ timeZone: string; memoryContext: string; memoryAccess: MemoryAccess }> {
     let timeZone = "Asia/Kolkata";
     let memoryContext = "";
@@ -49,9 +49,9 @@ export class MemoryService {
     const memoryAccess: MemoryAccess = {
       userId,
       timezone: timeZone,
-      remember: (input) => this.handleRemember(userId, input, sourceIds),
+      remember: (input) => this.handleRemember(userId, input, sourceIds, options),
       searchMemory: (input) => this.handleSearch(userId, input, options.previousUserMessage),
-      forget: (input) => this.handleForget(userId, input),
+      forget: (input) => this.handleForget(userId, input, options.replyId),
       updateReminder: (input) => this.handleUpdateReminder(userId, input),
     };
 
@@ -60,6 +60,8 @@ export class MemoryService {
 
   /** Triggers non-blocking background extraction and episode check after a reply finishes. */
   onReplyFinished(userId: string, replyId: string): void {
+    // What was forgotten in this reply had to wait for its end.
+    this.jobs.forgetSoon(userId);
     void this.jobs.enqueueAfterReply(userId, replyId);
   }
 
@@ -76,16 +78,14 @@ export class MemoryService {
     hiddenMessageIds: string[];
   }> {
     const result = await this.store.forgetMemories(userId, [id]);
-    if (result.deletedContents.length > 0) {
-      await this.jobs.enqueueScrub(userId, result.deletedContents);
-    }
-    return { deletedIds: result.deletedIds, hiddenMessageIds: result.hiddenMessageIds };
+    if (result.deletedIds.length > 0) this.jobs.forgetSoon(userId);
+    return result;
   }
 
   updateReminderAction(
     userId: string,
     id: string,
-    action: "complete" | "cancel" | "approve" | "reschedule",
+    action: "complete" | "cancel" | "approve" | "skip" | "reschedule",
     options: { dueAt?: string; repeatRule?: string } = {},
   ): Promise<MemoryItem | null> {
     return this.store.updateReminder(userId, id, action, options);
@@ -107,20 +107,21 @@ export class MemoryService {
     userId: string,
     input: RememberToolInput,
     sourceMessageIds: string[],
+    { replyId, saidAt }: { replyId?: string; saidAt?: Date },
   ): Promise<Record<string, unknown>> {
-    const result = await this.store.saveMemory(userId, input, sourceMessageIds);
-    if (result.warning && !result.memory.id) {
-      return { saved: false, message: result.warning };
-    }
+    const { memory, replaced, warning } = await this.store.saveMemory(userId, input, sourceMessageIds, { replyId, saidAt });
+    if (warning) return { saved: false, message: warning };
     return {
       saved: true,
-      id: result.memory.id,
-      type: result.memory.type,
-      content: result.memory.content,
-      pinned: result.memory.pinned,
-      ...(result.replacedId && { replacedId: result.replacedId }),
-      ...(result.memory.reminder && { reminder: result.memory.reminder }),
-      ...(result.warning && { warning: result.warning }),
+      id: memory.id,
+      type: memory.type,
+      content: memory.content,
+      pinned: memory.pinned,
+      ...(replaced && {
+        replaced: replaced.content,
+        note: "This took the place of what `replaced` says. If that is still true as well, call remember again with the same key and a content that has both.",
+      }),
+      ...(memory.reminder && { reminder: memory.reminder }),
     };
   }
 
@@ -144,7 +145,7 @@ export class MemoryService {
         fromDate: input.fromDate,
         toDate: input.toDate,
       });
-      const matchedTopic = results.some(
+      const hasTopicReminder = results.some(
         (r) => r.reminder?.triggerType === "topic" && r.reminder.status === "pending",
       );
       return {
@@ -158,8 +159,8 @@ export class MemoryService {
           createdAt: r.createdAt,
           ...(r.reminder && { reminder: r.reminder }),
         })),
-        ...(matchedTopic && {
-          note: "One or more topic reminders matched and have been marked done—be sure to mention them to the user in this reply.",
+        ...(hasTopicReminder && {
+          note: "Some of these are reminders for when a topic comes up. A search finds them even when they have nothing to do with it. If the user's current message is about the topic of one, first call update_reminder with its id and the action complete, and then remind the user in this reply. Otherwise leave it pending and do not mention it.",
         }),
         ...(results.length === 0 && {
           note: "No matching memories found. If the user may have said it in another language (Hindi/Telugu/English), try searching again with different words.",
@@ -179,19 +180,16 @@ export class MemoryService {
   private async handleForget(
     userId: string,
     input: ForgetToolInput,
+    replyId?: string,
   ): Promise<Record<string, unknown>> {
     if (input.ids && input.ids.length > 0) {
-      const result = await this.store.forgetMemories(userId, input.ids);
-      if (result.deletedContents.length > 0) {
-        await this.jobs.enqueueScrub(userId, result.deletedContents);
-      }
+      const { deletedIds } = await this.store.forgetMemories(userId, input.ids, replyId);
       return {
-        deleted: result.deletedIds.length > 0,
-        deletedIds: result.deletedIds,
-        hiddenMessageCount: result.hiddenMessageIds.length,
+        deleted: deletedIds.length > 0,
+        deletedIds,
         note:
-          result.deletedIds.length > 0
-            ? "Permanently deleted from Postgres and Pinecone. Summary and episodes are being updated, and source messages remain visible in chat but are no longer sent to the AI."
+          deletedIds.length > 0
+            ? "Permanently deleted. The messages that say it stay visible in the chat, but are no longer sent to the AI. Do not repeat what it was."
             : "No matching memories were found for those IDs.",
       };
     }
@@ -200,33 +198,20 @@ export class MemoryService {
       return { deleted: false, message: "Provide either `ids` or a `query` describing what to forget." };
     }
 
-    const matches = await this.store.searchMemories(userId, {
-      query: input.query,
-      markTopicRemindersDone: false,
-    });
-    if (matches.length === 0) {
+    // A search always finds something, however far off it is, so it never decides what is deleted.
+    const [matches, rules] = await Promise.all([
+      this.store.searchMemories(userId, { query: input.query }),
+      this.store.listActive(userId, "procedural"),
+    ]);
+    const candidates = [...matches, ...rules.filter(({ id }) => !matches.some((match) => match.id === id))];
+    if (candidates.length === 0) {
       return { deleted: false, message: "No matching memories found to forget." };
     }
-    if (matches.length > 1) {
-      return {
-        deleted: false,
-        needsClarification: true,
-        candidates: matches.map((m) => ({ id: m.id, type: m.type, content: m.content })),
-        message: "Multiple memories matched. Ask the user which one(s) to forget before calling forget again with `ids`.",
-      };
-    }
-
-    const target = matches[0]!;
-    const result = await this.store.forgetMemories(userId, [target.id]);
-    if (result.deletedContents.length > 0) {
-      await this.jobs.enqueueScrub(userId, result.deletedContents);
-    }
     return {
-      deleted: true,
-      deletedIds: result.deletedIds,
-      deletedContent: target.content,
-      hiddenMessageCount: result.hiddenMessageIds.length,
-      note: "Permanently deleted from Postgres and Pinecone. Summary and episodes are being updated, and source messages remain visible in chat but are no longer sent to the AI.",
+      deleted: false,
+      candidates: candidates.map(({ id, type, content }) => ({ id, type, content })),
+      message:
+        "Nothing is deleted yet. These are the closest memories, and some or all may be about something else. If it is clear which ones the user means, call forget again now with their `ids`. If several could be meant, ask which. If none is, say that you have no such memory.",
     };
   }
 
@@ -247,6 +232,10 @@ export class MemoryService {
         id: updated.id,
         content: updated.content,
         reminder: updated.reminder,
+        ...((input.action === "complete" || input.action === "skip") &&
+          updated.reminder?.repeatRule && {
+            note: "It repeats, so it comes again at `dueAt`. To end it for good, use the action cancel.",
+          }),
       };
     } catch (error) {
       return {

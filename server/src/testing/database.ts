@@ -8,6 +8,9 @@ import { startPrismaDevServer } from "@prisma/dev";
  * Set TEST_DATABASE_URL to an empty Postgres database to use that one instead.
  */
 export async function startTestDatabase(): Promise<{ stop: () => Promise<void> }> {
+  // Importing `db` reads .env, which must not lead a test to the Pinecone or Redis of the developer.
+  process.env.PINECONE_API_KEY = "";
+  process.env.REDIS_URL = "";
   const url = process.env.TEST_DATABASE_URL;
   const server = url ? null : await startPrismaDevServer({ name: `dolphin-test-${process.pid}` });
   process.env.DATABASE_URL = url ?? withOneConnection(server?.database.prismaORMConnectionString);

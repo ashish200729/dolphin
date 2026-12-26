@@ -12,9 +12,8 @@ export function forgetSubjectOf({ query }: { query?: unknown }): string | null {
 
 export const forget = tool({
   description: [
-    "Permanently delete saved memories (and their older versions) from Postgres, Pinecone, the chat summary, and episodes, and hide their source messages from future AI context (messages stay visible in chat).",
-    "Provide `ids` when you know the exact memory IDs, or `query` to find matching memories.",
-    "If multiple memories match `query`, this tool returns candidates without deleting so you can ask the user which one to forget.",
+    "Permanently delete saved memories (and their older versions) everywhere, and hide the messages that say them from future AI context (they stay visible in chat).",
+    "Give the `ids` of what to delete. When you do not have them, first call it with a `query`: that deletes nothing, and returns the closest memories to choose from.",
   ].join(" "),
   inputSchema: z.object({
     ids: z
@@ -27,7 +26,7 @@ export const forget = tool({
       .min(1)
       .max(500)
       .optional()
-      .describe("Describe the memory to forget when you don't have exact IDs."),
+      .describe("Describe the memory to forget when you don't have exact IDs. Deletes nothing yet."),
   }),
   contextSchema: memoryAccessSchema,
   execute: async (input, { context }) => context.forget(input),

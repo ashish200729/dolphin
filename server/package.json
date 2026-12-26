@@ -18,6 +18,7 @@
     "eval:answers": "tsx evals/answers.eval.ts",
     "eval:compaction": "tsx evals/compaction.eval.ts",
     "eval:call": "tsx evals/call.eval.ts",
+    "eval:memory": "tsx evals/memory.eval.ts",
     "eval:routing": "tsx evals/routing.eval.ts",
     "eval:stress": "tsx evals/stress.eval.ts",
     "eval:talk": "tsx evals/talk.eval.ts",

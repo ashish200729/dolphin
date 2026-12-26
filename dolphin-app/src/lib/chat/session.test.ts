@@ -450,16 +450,18 @@ describe('ChatSession', () => {
       session.close();
     });
 
-    it('asks once when nothing goes on, and not at all after it is closed', TEST, async (t) => {
+    it('asks now and then when nothing goes on, and not at all after it is closed', TEST, async (t) => {
       t.mock.timers.enable({ apis: ['setTimeout'] });
       const api = createApi();
       const session = open(api);
       // Nothing changes on the screen, so there is no change to wait for.
       while (api.loadWork.mock.callCount() < 1) await new Promise(setImmediate);
       await new Promise(setImmediate);
-      t.mock.timers.tick(60_000);
+      t.mock.timers.tick(14_000);
       await new Promise(setImmediate);
       assert.equal(api.loadWork.mock.callCount(), 1);
+      t.mock.timers.tick(1_000);
+      while (api.loadWork.mock.callCount() < 2) await new Promise(setImmediate);
 
       api.loadWork.mock.mockImplementation(async () => ({ work: [internships], latestId: null }));
       session.open();
@@ -467,7 +469,26 @@ describe('ChatSession', () => {
       session.close();
       t.mock.timers.tick(60_000);
       await new Promise(setImmediate);
-      assert.equal(api.loadWork.mock.callCount(), 2);
+      assert.equal(api.loadWork.mock.callCount(), 3);
+    });
+
+    it('shows a reminder that comes while the chat is open', TEST, async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const page = { messages: [question('q'), reply('r', { text: 'Done.' })], nextBefore: null };
+      const api = createApi({
+        loadPage: mock.fn<ChatApi['loadPage']>(async () => page),
+        loadWork: mock.fn<ChatApi['loadWork']>(async () => ({ work: [], latestId: 'r' })),
+      });
+      const session = open(api);
+      while (api.loadWork.mock.callCount() < 1) await new Promise(setImmediate);
+      await new Promise(setImmediate);
+
+      const reminder = reply('due', { text: 'Reminder: Drink water' });
+      api.loadPage.mock.mockImplementation(async () => ({ ...page, messages: [...page.messages, reminder] }));
+      api.loadWork.mock.mockImplementation(async () => ({ work: [], latestId: 'due' }));
+      t.mock.timers.tick(15_000);
+      await until(session, textIs('Reminder: Drink water'));
+      session.close();
     });
 
     it('stops it at once, and shows it again when that does not get through', TEST, async () => {

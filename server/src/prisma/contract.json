@@ -16,6 +16,10 @@
       "model": "EpisodeProgress",
       "namespace": "public"
     },
+    "forgotten_memories": {
+      "model": "ForgottenMemory",
+      "namespace": "public"
+    },
     "jobs": {
       "model": "Job",
       "namespace": "public"
@@ -514,6 +518,93 @@
               "table": "episode_progress"
             }
           },
+          "ForgottenMemory": {
+            "fields": {
+              "content": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "replyId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "tries": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "tryAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "content": {
+                  "column": "content"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "replyId": {
+                  "column": "reply_id"
+                },
+                "tries": {
+                  "column": "tries"
+                },
+                "tryAt": {
+                  "column": "try_at"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "forgotten_memories"
+            }
+          },
           "Job": {
             "fields": {
               "createdAt": {
@@ -683,6 +774,13 @@
                   "kind": "scalar"
                 }
               },
+              "needsIndexing": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "pinned": {
                 "nullable": false,
                 "type": {
@@ -771,6 +869,9 @@
                 },
                 "importance": {
                   "column": "importance"
+                },
+                "needsIndexing": {
+                  "column": "needs_indexing"
                 },
                 "pinned": {
                   "column": "pinned"
@@ -1553,6 +1654,88 @@
               },
               "uniques": []
             },
+            "forgotten_memories": {
+              "columns": {
+                "content": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "reply_id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": true
+                },
+                "tries": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
+                "try_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "user_id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "try_at"
+                  ],
+                  "name": "forgotten_memories_try_at_idx_75a6592e",
+                  "prefix": "forgotten_memories_try_at_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "forgotten_memories_user_id_idx_6c952402",
+                  "prefix": "forgotten_memories_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "jobs": {
               "checks": [
                 {
@@ -1725,6 +1908,15 @@
                   },
                   "nullable": false
                 },
+                "needs_indexing": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "nullable": false
+                },
                 "pinned": {
                   "codecId": "pg/bool@1",
                   "dataType": "pg/bool",
@@ -1789,6 +1981,15 @@
               },
               "foreignKeys": [],
               "indexes": [
+                {
+                  "columns": [
+                    "id"
+                  ],
+                  "name": "memories_to_index_5475acb9",
+                  "prefix": "memories_to_index",
+                  "unique": false,
+                  "where": "(needs_indexing)"
+                },
                 {
                   "columns": [
                     "user_id",
@@ -2364,7 +2565,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "aeb41dafa59a03c77859d42ccd83616b6df3cb5cc2fbfa4ae01ff6b611d981f0"
+    "storageHash": "8ad6bdd6f2f605662870e415936c5adefb9fe6087e49777001fb6a4289526d4f"
   },
   "execution": {
     "executionHash": "e4deaa98a5b54514f9bad0e95091a82494779d329dc0d3d13cb38dcb961e97d2",

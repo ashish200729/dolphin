@@ -14,9 +14,10 @@ export const remember = tool({
   description: [
     "Save a memory for the user: a semantic fact/preference/identity/goal, a procedural rule for how Dolphin should behave, or a prospective reminder or task.",
     "Always write `content` in the user's own language and style.",
-    "For semantic memories, provide a short English `key` (e.g. `diet`, `name`, `city`, `job`, `allergies`) so updates match across languages.",
+    "For semantic memories, provide a short English `key` (e.g. `diet`, `name`, `city`, `job`, `allergies`) so updates match across languages. It takes the place of what was saved with the same key, so when the user adds to that (such as another allergy), `content` must say the old and the new.",
     "For procedural rules, provide `trigger` (`always` or a situation like `writing emails`).",
-    "For prospective reminders or tasks, provide `kind` (`remind` or `task`), `triggerType` (`time` or `topic`), and for time triggers include `dueAt` as an ISO-8601 timestamp WITH the user's timezone offset (e.g. `2026-12-26T18:00:00+05:30`). If the time is unclear, ask the user before calling this tool.",
+    "For prospective reminders or tasks, provide `kind` (`remind` or `task`), `triggerType` (`time` or `topic`), and for time triggers include `dueAt` as an ISO-8601 timestamp WITH the user's timezone offset (e.g. `2026-12-26T18:00:00+05:30`). If the time is unclear, ask the user before calling this tool. For topic triggers put the topic in `trigger`.",
+    "The `content` of a reminder or task says only what to do, as in `Drink water`, not `Remind me to drink water`.",
     "Never save passwords, OTPs, or card numbers.",
   ].join(" "),
   inputSchema: z.object({
@@ -66,7 +67,9 @@ export const remember = tool({
       .min(1)
       .max(200)
       .optional()
-      .describe("For procedural rules: 'always' or a situation like 'writing emails'."),
+      .describe(
+        "For procedural rules: 'always' or a situation like 'writing emails'. Required for topic reminders: the topic that has to come up, like 'Goa'.",
+      ),
     kind: z
       .enum(["remind", "task"])
       .optional()

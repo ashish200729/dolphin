@@ -12,6 +12,7 @@ import {
 } from '@/lib/auth-errors';
 import { authRedirectUrl, completeAuthRedirect } from '@/lib/auth-redirect';
 import type { Message } from '@/lib/message';
+import { stopPushNotifications } from '@/lib/notifications';
 import {
   authStorage,
   isGoogleSignInEnabled,
@@ -256,6 +257,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   function signOut() {
     return attempt(async () => {
+      await stopPushNotifications();
       const { error } = await requireSupabaseClient().auth.signOut({ scope: 'local' });
       if (error) throw error;
       return { error: null };

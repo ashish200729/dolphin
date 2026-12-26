@@ -14,6 +14,7 @@ import {
   type MemoryItem,
   type ReminderAction,
 } from '@/lib/memory/api';
+import { describeRepeat } from '@/lib/memory/repeat';
 import { useAuth } from '@/providers/auth-provider';
 
 export function generateMetadata(): Metadata {
@@ -125,7 +126,9 @@ export default function TasksScreen() {
                   : reminder.status === 'cancelled'
                     ? 'neutral'
                     : 'pending';
-            const statusLabel = reminder.status.replaceAll('_', ' ');
+            // It was sent, which does not say that the user has done it.
+            const wasSent = reminder.status === 'done' && reminder.kind === 'remind' && reminder.lastRunAt !== null;
+            const statusLabel = wasSent ? 'reminded' : reminder.status.replaceAll('_', ' ');
             const isOpen =
               reminder.status === 'pending' || reminder.status === 'waiting_approval';
 
@@ -148,7 +151,7 @@ export default function TasksScreen() {
                   <Text variant="title">{item.content}</Text>
                   <Text variant="small" tone="soft">
                     {reminder.triggerType === 'topic'
-                      ? 'Triggers when this topic comes up'
+                      ? `When ${typeof item.data.trigger === 'string' ? item.data.trigger : 'this topic'} comes up`
                       : reminder.dueAt
                         ? `Due ${new Date(reminder.dueAt).toLocaleString(undefined, {
                             day: 'numeric',
@@ -157,7 +160,7 @@ export default function TasksScreen() {
                             minute: '2-digit',
                           })}`
                         : 'No time set'}
-                    {reminder.repeatRule ? ` · Repeats (${reminder.repeatRule})` : ''}
+                    {reminder.repeatRule ? ` · ${describeRepeat(reminder.repeatRule)}` : ''}
                   </Text>
                 </View>
 
@@ -171,13 +174,22 @@ export default function TasksScreen() {
                         onPress={() => void handleAction(item.id, 'approve')}
                       />
                     ) : null}
+                    {reminder.status === 'waiting_approval' && reminder.repeatRule ? (
+                      <Button
+                        title="Skip this time"
+                        disabled={isBusy}
+                        onPress={() => void handleAction(item.id, 'skip')}
+                      />
+                    ) : null}
+                    {reminder.repeatRule ? null : (
+                      <Button
+                        title="Mark done"
+                        busyTitle={isBusy ? 'Saving…' : undefined}
+                        onPress={() => void handleAction(item.id, 'complete')}
+                      />
+                    )}
                     <Button
-                      title="Mark done"
-                      busyTitle={isBusy ? 'Saving…' : undefined}
-                      onPress={() => void handleAction(item.id, 'complete')}
-                    />
-                    <Button
-                      title="Cancel"
+                      title={reminder.repeatRule ? 'Stop repeating' : 'Cancel'}
                       variant="ghost"
                       disabled={isBusy}
                       onPress={() => void handleAction(item.id, 'cancel')}

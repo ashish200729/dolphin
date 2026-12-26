@@ -15,7 +15,7 @@ export type ReminderTriggerType = (typeof REMINDER_TRIGGER_TYPES)[number];
 export const REMINDER_STATUSES = ["pending", "waiting_approval", "done", "cancelled"] as const;
 export type ReminderStatus = (typeof REMINDER_STATUSES)[number];
 
-export const REMINDER_ACTIONS = ["complete", "cancel", "approve", "reschedule"] as const;
+export const REMINDER_ACTIONS = ["complete", "cancel", "approve", "skip", "reschedule"] as const;
 export type ReminderAction = (typeof REMINDER_ACTIONS)[number];
 
 /** Spec constants (Dolphin Memory Design and Build Specification v2.0). */
@@ -24,8 +24,12 @@ export const MEMORY_LIMITS = {
   pinnedSemantic: 20,
   /** Max active procedural rules always loaded in system prompt. */
   procedural: 30,
+  /** Memories of one kind that are read for that, because some may have expired. */
+  loadedRows: 200,
   /** Prospective reminders/tasks due within this window are always loaded. */
   prospectiveWindowHours: 24,
+  /** Max reminders waiting for a topic that are always loaded. A search finds the others. */
+  topicReminders: 20,
   /** Max results returned from search_memory. */
   searchResults: 10,
   /** Target token budget for always-loaded memories (excluding the chat itself). */
@@ -38,6 +42,12 @@ export const MEMORY_LIMITS = {
   episodeTriggerTokens: 8_000,
   /** Minimum weighted score to keep a search result (drops weak matches). */
   minSearchScore: 0.25,
+  /** How many memories go to Pinecone at a time when it is missing some. */
+  indexBatchSize: 50,
+  /** Share of the words of a query that a memory needs to be found among others found by meaning. */
+  minWordShare: 0.3,
+  /** Newest memories that a search by date looks through. */
+  searchedByDate: 1_000,
   /** EmbeddingGemma-2 vector size. */
   embeddingDimension: 768,
 } as const;
@@ -117,6 +127,8 @@ export interface AlwaysLoadedMemory {
   pinnedSemantic: MemoryItem[];
   procedural: MemoryItem[];
   upcomingReminders: MemoryItem[];
+  /** Those that wait for their topic to come up, newest first. */
+  topicReminders: MemoryItem[];
 }
 
 export interface SearchMemoryResult {
