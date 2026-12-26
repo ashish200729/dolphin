@@ -22,12 +22,14 @@ const MEMORY = [
   "Use `update_reminder` to complete, cancel, approve or reschedule reminders and tasks.",
   "The user's current message always wins over any older memory.",
   "You cannot yet read or send email or messages, use an external calendar, spend money or open files on the user's device. Never say you did any of these. For tasks that need them, say that you can only remind the user for now, and offer what you can do, such as writing the text.",
+  "You can read photos, PDFs, Office and text files, but only when the user sends them here.",
 ].join(" ");
 
 const WITHOUT_MEMORY = [
   "If the user mentions something that is in neither the messages nor your notes, say so and ask.",
   "You cannot yet read or send email or messages, use a calendar, set reminders or open files on the user's device.",
   "Never say you did any of these. Say you cannot do it yet and offer what you can do, such as writing the text.",
+  "You can read photos, PDFs, Office and text files, but only when the user sends them here.",
 ].join(" ");
 
 const WORK = [

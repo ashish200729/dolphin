@@ -1,0 +1,209 @@
+[
+  {
+    "id": "table.attachments",
+    "label": "Create table \"attachments\"",
+    "summary": "Creates table \"attachments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "attachments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"attachments\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"attachments\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"attachments\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"attachments\"",
+        "sql": "CREATE TABLE \"public\".\"attachments\" (\n  \"bytes\" bytea NOT NULL,\n  \"contents\" jsonb,\n  \"created_at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"height\" int4,\n  \"id\" uuid NOT NULL,\n  \"kind\" text NOT NULL,\n  \"message_id\" uuid,\n  \"name\" text NOT NULL,\n  \"size\" int4 NOT NULL,\n  \"user_id\" uuid NOT NULL,\n  \"width\" int4,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"attachments\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"attachments\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"attachments\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.chat_messages.attachments",
+    "label": "Add column \"attachments\" to \"chat_messages\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "attachments",
+        "table": "chat_messages"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"attachments\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "chat_messages",
+          "attachments"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"attachments\" on \"chat_messages\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"attachments\"",
+        "sql": "ALTER TABLE \"public\".\"chat_messages\" ADD COLUMN \"attachments\" jsonb"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"attachments\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "chat_messages",
+          "attachments"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"attachments\" on \"chat_messages\""
+        }
+      },
+      {
+        "description": "verify column \"attachments\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "chat_messages",
+          "attachments",
+          "jsonb"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.attachments.attachments_drafts_5adb55f7",
+    "label": "Create index \"attachments_drafts_5adb55f7\" on \"attachments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "attachments_drafts_5adb55f7",
+        "table": "attachments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"attachments_drafts_5adb55f7\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"attachments_drafts_5adb55f7\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"attachments_drafts_5adb55f7\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"attachments_drafts_5adb55f7\"",
+        "sql": "CREATE INDEX \"attachments_drafts_5adb55f7\" ON \"public\".\"attachments\" (\"created_at\") WHERE ((message_id IS NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"attachments_drafts_5adb55f7\" exists on \"attachments\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"attachments_drafts_5adb55f7\"",
+          "i",
+          "I",
+          "\"public\".\"attachments\"",
+          "btree",
+          "[\"created_at\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.attachments.attachments_user_id_created_at_idx_b562028f",
+    "label": "Create index \"attachments_user_id_created_at_idx_b562028f\" on \"attachments\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "attachments_user_id_created_at_idx_b562028f",
+        "table": "attachments"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"attachments_user_id_created_at_idx_b562028f\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"attachments_user_id_created_at_idx_b562028f\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"attachments_user_id_created_at_idx_b562028f\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"attachments_user_id_created_at_idx_b562028f\"",
+        "sql": "CREATE INDEX \"attachments_user_id_created_at_idx_b562028f\" ON \"public\".\"attachments\" (\"user_id\", \"created_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"attachments_user_id_created_at_idx_b562028f\" exists on \"attachments\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"attachments_user_id_created_at_idx_b562028f\"",
+          "i",
+          "I",
+          "\"public\".\"attachments\"",
+          "btree",
+          "[\"user_id\",\"created_at\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  }
+]

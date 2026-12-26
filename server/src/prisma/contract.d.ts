@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'8ad6bdd6f2f605662870e415936c5adefb9fe6087e49777001fb6a4289526d4f'>;
+  StorageHashBase<'fdf42bb47373d3adcc04679566e0df5f6878f2f688772363b816ec0909bbd5fc'>;
 export type ExecutionHash =
   ExecutionHashBase<'e4deaa98a5b54514f9bad0e95091a82494779d329dc0d3d13cb38dcb961e97d2'>;
 export type ProfileHash =
@@ -426,7 +426,22 @@ export type StorageColumnInputTypes = ColumnTypesFromStorage<
 >;
 
 export namespace Models {
+  export type public_Attachment = {
+    bytes: FieldOutputTypes['public']['Attachment']['bytes'];
+    contents: FieldOutputTypes['public']['Attachment']['contents'];
+    createdAt: FieldOutputTypes['public']['Attachment']['createdAt'];
+    height: FieldOutputTypes['public']['Attachment']['height'];
+    id: FieldOutputTypes['public']['Attachment']['id'];
+    kind: FieldOutputTypes['public']['Attachment']['kind'];
+    messageId: FieldOutputTypes['public']['Attachment']['messageId'];
+    name: FieldOutputTypes['public']['Attachment']['name'];
+    size: FieldOutputTypes['public']['Attachment']['size'];
+    userId: FieldOutputTypes['public']['Attachment']['userId'];
+    width: FieldOutputTypes['public']['Attachment']['width'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_ChatMessage = {
+    attachments: FieldOutputTypes['public']['ChatMessage']['attachments'];
     callSeconds: FieldOutputTypes['public']['ChatMessage']['callSeconds'];
     createdAt: FieldOutputTypes['public']['ChatMessage']['createdAt'];
     failure: FieldOutputTypes['public']['ChatMessage']['failure'];
@@ -552,6 +567,7 @@ export namespace Models {
 
 export declare const models: {
   public: {
+    Attachment: Models.public_Attachment;
     ChatMessage: Models.public_ChatMessage;
     ChatSummary: Models.public_ChatSummary;
     EpisodeProgress: Models.public_EpisodeProgress;
@@ -583,8 +599,104 @@ type ContractBase = Omit<
         readonly kind: 'postgres-schema';
         readonly entries: {
           readonly table: {
+            readonly attachments: {
+              columns: {
+                readonly bytes: {
+                  readonly dataType: 'pg/bytea';
+                  readonly codecId: 'pg/bytea@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly contents: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly height: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly kind: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly message_id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly size: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly width: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'attachments_drafts_5adb55f7';
+                  readonly prefix: 'attachments_drafts';
+                  readonly columns: readonly ['created_at'];
+                  readonly where: '(message_id IS NULL)';
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'attachments_user_id_created_at_idx_b562028f';
+                  readonly prefix: 'attachments_user_id_created_at_idx';
+                  readonly columns: readonly ['user_id', 'created_at'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly chat_messages: {
               columns: {
+                readonly attachments: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly call_seconds: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -1489,6 +1601,10 @@ type ContractBase = Omit<
   readonly target: 'postgres';
   readonly targetFamily: 'sql';
   readonly roots: {
+    readonly attachments: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'Attachment';
+    };
     readonly chat_messages: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ChatMessage';
@@ -1522,8 +1638,82 @@ type ContractBase = Omit<
     readonly namespaces: {
       readonly public: {
         readonly models: {
+          readonly Attachment: {
+            readonly fields: {
+              readonly bytes: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bytea@1' };
+              };
+              readonly contents: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly height: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly kind: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly messageId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly size: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly width: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'attachments';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly bytes: { readonly column: 'bytes' };
+                readonly contents: { readonly column: 'contents' };
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly height: { readonly column: 'height' };
+                readonly id: { readonly column: 'id' };
+                readonly kind: { readonly column: 'kind' };
+                readonly messageId: { readonly column: 'message_id' };
+                readonly name: { readonly column: 'name' };
+                readonly size: { readonly column: 'size' };
+                readonly userId: { readonly column: 'user_id' };
+                readonly width: { readonly column: 'width' };
+              };
+            };
+          };
           readonly ChatMessage: {
             readonly fields: {
+              readonly attachments: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
               readonly callSeconds: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -1602,6 +1792,7 @@ type ContractBase = Omit<
               readonly table: 'chat_messages';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly attachments: { readonly column: 'attachments' };
                 readonly callSeconds: { readonly column: 'call_seconds' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly failure: { readonly column: 'failure' };

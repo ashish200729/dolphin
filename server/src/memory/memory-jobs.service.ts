@@ -17,6 +17,7 @@ import { z } from "zod";
 import { MEMORY_TOOLS } from "../agent-core/tools/index.ts";
 import { progressOf } from "../chat/chat-message.ts";
 import { LONGEST_SUMMARY } from "../chat/summary.ts";
+import { describeFiles, filesOf } from "../files/attached-file.ts";
 import type { Models } from "../prisma/contract.d.ts";
 import { runBackgroundJson, runBackgroundText } from "./memory-llm.ts";
 import { type DueReminder, type ForgottenRow, MemoryStore, saidIn } from "./memory.store.ts";
@@ -866,7 +867,7 @@ function readableText(row: MessageRow): string {
   );
   // Nothing sums up a call that has just ended.
   const call = row.callSeconds !== null && !row.text ? JSON.stringify(row.steps) : "";
-  return [saidIn(row), call, ...looksUp].filter(Boolean).join("\n");
+  return [saidIn(row), describeFiles(filesOf(row)), call, ...looksUp].filter(Boolean).join("\n");
 }
 
 function isMemoryTool(name: string): boolean {

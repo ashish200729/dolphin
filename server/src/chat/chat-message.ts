@@ -9,6 +9,7 @@ import {
   visibleTextOf,
 } from "../agent-core/index.ts";
 import { transcriptOf } from "../calls/transcript.ts";
+import { describeFiles, type FileInfo, filesOf, toFileInfo } from "../files/attached-file.ts";
 import { lastTextOf, reportsIn } from "../jobs/reports.ts";
 import type { Models } from "../prisma/contract.d.ts";
 
@@ -47,6 +48,7 @@ export interface UserMessage {
   role: "user";
   text: string;
   createdAt: string;
+  attachments?: FileInfo[];
   /** Only for a voice call, which has no text. What was said in it is for Dolphin, and stays here. */
   call?: { seconds: number; isLive: boolean };
 }
@@ -60,8 +62,9 @@ export function toChatMessage(row: MessageRow): ChatMessage {
   const { id, role, text, createdAt, callSeconds, runId } = row;
   if (role === "assistant") return toReply(row, progressOf(row));
   const message = { id, role, createdAt: createdAt.toISOString() };
+  const files = filesOf(row);
   return callSeconds === null
-    ? { ...message, text }
+    ? { ...message, text, ...(files.length > 0 && { attachments: files.map(toFileInfo) }) }
     : { ...message, text: "", call: { seconds: callSeconds, isLive: runId !== null } };
 }
 
@@ -158,11 +161,19 @@ export function toModelMessages(row: MessageRow): ModelMessage[] {
       ? [{ role: "user", content: `${about} This is what was said:\n${transcriptOf(steps)}]` }]
       : [{ role: "user", content: `${about} This is what was said:]` }, ...shortenToolResults(steps, EARLIER_TOOL_RESULT)];
   }
-  if (row.role === "user") return [{ role: "user", content: text }];
+  if (row.role === "user") {
+    return [{ role: "user", content: [text, describeFiles(filesOf(row))].filter(Boolean).join("\n\n") }];
+  }
   return withoutReasoning([
     ...shortenToolResults(steps.slice(reportsIn(steps).length), EARLIER_TOOL_RESULT),
     ...(text ? [{ role: "assistant" as const, content: text }] : []),
   ]);
+}
+
+/** What the user wrote, and only the names of what they sent with it. */
+export function wordsOf(row: MessageRow): string {
+  const names = filesOf(row).map(({ name }) => name);
+  return [row.text, ...(names.length > 0 ? [`[Sent ${names.join(", ")}]`] : [])].filter(Boolean).join(" ");
 }
 
 /** The model needs its reasoning only while it works on a reply. */

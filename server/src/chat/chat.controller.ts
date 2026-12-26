@@ -25,16 +25,24 @@ import { ChatService } from "./chat.service.ts";
 const KEEP_ALIVE_MS = 15_000;
 /** The app counts the same way, and tells the user before it sends. */
 const MAX_MESSAGE_LENGTH = 20_000;
+const MAX_ATTACHMENTS = 10;
 
 const pageSchema = z.object({
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
-const messageSchema = z.object({
-  id: z.uuid(),
-  replyId: z.uuid(),
-  text: z.string().overwrite(toStorable).trim().min(1).max(MAX_MESSAGE_LENGTH),
-});
+const messageSchema = z
+  .object({
+    id: z.uuid(),
+    replyId: z.uuid(),
+    text: z.string().overwrite(toStorable).trim().max(MAX_MESSAGE_LENGTH),
+    attachmentIds: z
+      .array(z.uuid())
+      .max(MAX_ATTACHMENTS)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .default([]),
+  })
+  .refine(({ text, attachmentIds }) => text !== "" || attachmentIds.length > 0);
 const replacementSchema = z.object({ id: z.uuid() });
 
 const replyId = () => Param("id", { schema: z.uuid() });

@@ -4,6 +4,7 @@ import { ConflictException, Inject, Injectable, NotFoundException } from "@nestj
 import { or } from "@prisma/orm-postgres/orm-client";
 
 import type { ReplyProgress } from "../agent-core/index.ts";
+import { takeFiles } from "../files/attachment.store.ts";
 import { type JobRow, stopJobsOf, takeAnswers } from "../jobs/job.store.ts";
 import { reportsIn } from "../jobs/reports.ts";
 import { PrismaService } from "../prisma.service.ts";
@@ -26,6 +27,14 @@ const RECOVERY_BATCH = 10;
 /** An answer waits this long for a reply that the user has paused, and may come back to. */
 export const PAUSE_MS = 2 * 60_000;
 const NOT_RUNNING = { runId: null, leaseExpiresAt: null };
+
+export interface NewMessage {
+  id: string;
+  replyId: string;
+  text: string;
+  /** Files that are here already, in the order to show them. */
+  attachmentIds?: string[];
+}
 
 interface Conversation {
   summary: ChatSummary | null;
@@ -137,7 +146,7 @@ export class ChatStore {
   /** Adds a message and the reply to it. Whatever reply was still open is stopped. */
   send(
     userId: string,
-    { id, replyId, text }: { id: string; replyId: string; text: string },
+    { id, replyId, text, attachmentIds = [] }: NewMessage,
     runId: string,
   ): Promise<MessageRow[]> {
     return this.change(userId, async (tx) => {
@@ -152,7 +161,14 @@ export class ChatStore {
       if (latest?.status === "working" || latest?.status === "paused") {
         await stopReply(tx, latest);
       }
-      const message = await tx.orm.public.ChatMessage.create({ id, userId, role: "user", text });
+      const attachments = await takeFiles(tx, userId, id, attachmentIds);
+      const message = await tx.orm.public.ChatMessage.create({
+        id,
+        userId,
+        role: "user",
+        text,
+        ...(attachments && { attachments }),
+      });
       return [message, await createReply(tx, userId, replyId, runId)];
     });
   }

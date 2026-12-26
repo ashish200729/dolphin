@@ -655,6 +655,21 @@ describe("memory system", { timeout: 60_000 }, () => {
     assert.equal(read.filter((prompt) => prompt.includes("2+2")).length, 1);
   });
 
+  it("finds what is forgotten in the files of a message too", async () => {
+    const userId = randomUUID();
+    const sent = await exchange(userId, "Read this", "Done.");
+    const file = { id: randomUUID(), name: "form.pdf", kind: "pdf", size: 1, width: null, height: null, contents: { text: "Address: 12 MG Road" } };
+    await db.orm.public.ChatMessage.where({ id: sent.askedId }).updateFirst({ attachments: [file] });
+    const { memory } = await store.saveMemory(userId, { type: "semantic", key: "address", content: "Lives at 12 MG Road" });
+    await answerJobs((_system, prompt) => {
+      const said = /\[(\d+)\] User: Read this[^]*12 MG Road/.exec(prompt.split("Messages:")[1] ?? "")?.[1];
+      return { messages: said ? [Number(said)] : [] };
+    });
+    await store.forgetMemories(userId, [memory.id]);
+    await jobs.runForget(userId);
+    assert.equal((await chatStore.find(userId, sent.askedId))?.hiddenFromAi, true);
+  });
+
   it("does not skip the summary when that failed before", async () => {
     const userId = randomUUID();
     await exchange(userId, "What is 2+2?", "4.");

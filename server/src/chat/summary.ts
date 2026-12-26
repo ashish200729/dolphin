@@ -60,14 +60,14 @@ export function trimSummary(text: string): string {
 function said(row: MessageRow): string {
   const { steps, text } = progressOf(row);
   const isCall = row.callSeconds !== null;
-  const words = isCall ? sayCall(row) : [...steps.map(textOf), text].filter(Boolean).join("\n\n");
+  const words = isCall || row.role === "user" ? sayUser(row) : [...steps.map(textOf), text].filter(Boolean).join("\n\n");
   const day = row.createdAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" });
   const who = row.role === "user" ? "User" : "Dolphin";
   return `[${day}] ${who}: ${words.slice(0, LONGEST_MESSAGE) || "(No answer.)"}`;
 }
 
-/** A call, as words of the user. */
-function sayCall(row: MessageRow): string {
+/** What the user wrote with what is in their files, or a call as words of theirs. */
+function sayUser(row: MessageRow): string {
   return toModelMessages(row)
     .map((message, index) => {
       const words = message.role === "user" ? String(message.content) : textOf(message);

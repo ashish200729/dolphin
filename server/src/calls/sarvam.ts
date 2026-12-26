@@ -1,6 +1,7 @@
 import { WebSocket } from "ws";
 import { z } from "zod";
 
+import { sarvamKey } from "../agent-core/index.ts";
 import type { Voice } from "./voices.ts";
 
 const KEEP_ALIVE_MS = 20_000;
@@ -8,20 +9,12 @@ const OPEN_MS = 8_000;
 const HEARD_RATE = 16_000;
 export const SPOKEN_RATE = 24_000;
 
-const envSchema = z.object({
-  SARVAM_API_KEY: z.string().trim().min(1).optional(),
-  SARVAM_SPEECH_URL: z.url({ protocol: /^wss?$/ }).default("wss://api.sarvam.ai"),
-  LLM_BASE_URL: z.string().default(""),
-  LLM_API_KEY: z.string().trim().default(""),
-});
+const addressSchema = z.url({ protocol: /^wss?$/ }).default("wss://api.sarvam.ai");
 
-/** The key for the model is good for speech too when both come from Sarvam. */
 function settings(): { url: string; key: string } | null {
-  const env = envSchema.safeParse(process.env);
-  if (!env.success) return null;
-  const { SARVAM_API_KEY, SARVAM_SPEECH_URL, LLM_BASE_URL, LLM_API_KEY } = env.data;
-  const key = SARVAM_API_KEY ?? (LLM_BASE_URL.startsWith("https://api.sarvam.ai/") ? LLM_API_KEY : "");
-  return key ? { url: SARVAM_SPEECH_URL.replace(/\/$/, ""), key } : null;
+  const url = addressSchema.safeParse(process.env.SARVAM_SPEECH_URL);
+  const key = sarvamKey();
+  return url.success && key ? { url: url.data.replace(/\/$/, ""), key } : null;
 }
 
 export function canSpeak(): boolean {

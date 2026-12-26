@@ -52,6 +52,8 @@ model ChatMessage {
   callSeconds    Int?                @map("call_seconds")
   /// Set when a memory from this message is forgotten. Stays visible in the chat, skipped by the LLM.
   hiddenFromAi   Boolean             @default(false) @map("hidden_from_ai")
+  /// The files the user sent with it, and what is in each once it has been read. See `AttachedFile`.
+  attachments    Json(storage: jsonb)?
   /// The run that may write to this reply. A paused or stopped reply keeps it, for the last words.
   runId          Uuid?               @map("run_id")
   /// Past this time the run is gone, and another server may take over.
@@ -63,6 +65,27 @@ model ChatMessage {
   @@index([userId, sort(position, Desc)])
   @@index([leaseExpiresAt], where: sql`(lease_expires_at IS NOT NULL)`, name: "chat_messages_lease")
   @@map("chat_messages")
+}
+
+/// A file as the user sent it. It is uploaded before its message, so one without a message is a draft, and is
+/// deleted after a day.
+model Attachment {
+  id        Uuid      @id
+  userId    Uuid      @map("user_id")
+  messageId Uuid?     @map("message_id")
+  name      String
+  kind      String
+  size      Int
+  width     Int?
+  height    Int?
+  bytes     Bytes
+  /// What is in it, in words, once it has been read. See `FileContents`.
+  contents  Json(storage: jsonb)?
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([createdAt], where: sql`(message_id IS NULL)`, name: "attachments_drafts")
+  @@map("attachments")
 }
 
 /// What the model still knows of the old part of a chat, which it no longer reads. The user never sees it.

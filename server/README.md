@@ -83,7 +83,10 @@ Lines like `search failed on try 1: status 402, NO_MORE_CREDITS` mean the [credi
 | Request | What it does |
 | --- | --- |
 | `GET /chat/messages?before=&limit=` | A page of the chat, newest page first |
-| `POST /chat/messages` | Sends `{ id, replyId, text }`, and stops a reply that is still open |
+| `POST /chat/messages` | Sends `{ id, replyId, text, attachmentIds }`, and stops a reply that is still open |
+| `PUT /chat/attachments/:id?name=&width=&height=` | Uploads one file, as the whole body. The app does this before it sends the message |
+| `GET /chat/attachments/:id` | Gives a file back |
+| `DELETE /chat/attachments/:id` | Deletes a file that was not sent |
 | `GET /chat/replies/:id` | The reply as it is now |
 | `GET /chat/replies/:id/events` | The reply as it is written, one JSON event per line |
 | `POST /chat/replies/:id/pause` | Pauses it |
@@ -101,6 +104,27 @@ A working reply belongs to one run, which saves every half second and renews a 1
 Pausing, stopping and taking over change the database first. The run that lost its reply, on this server or another, finds out, saves its last words and ends. It can save nothing once another run has the reply.
 
 A database connection that says nothing for 10 seconds is closed and replaced (`src/prisma/silent-connections.ts`).
+
+### Photos and files
+
+`src/files` keeps what users send, and finds out what is in it. The model that talks with the user reads only words, so every file becomes words once, and each later reply has them.
+
+| File | How it is read |
+| --- | --- |
+| Photos | `LLM_VISION_MODEL` writes out all text and describes the rest, in about a second |
+| PDF | Its text, page by page. When it has none it is a scan, and Sarvam's document reader takes up to 20 pages of it (0.50 rupees a page) |
+| Word, Excel, PowerPoint | Unpacked here (`office.ts`), without any other service |
+| Everything else that is text | As it is |
+
+- A file is read as soon as it is uploaded, while the user still writes. If the server stops meanwhile, the reply reads it.
+- `kindOf` goes by what is in a file, never by its name. What it does not know is refused with status 415.
+- The bytes are in `attachments`, and the words are in `chat_messages.attachments` too, so the chat, its summaries and calls know them without asking. The app only gets name, kind and size.
+- The files of one message take at most a quarter of what the model can read, and the model is told when one was cut short.
+- When a photo cannot be looked at because the model is overloaded, the reply fails and can be tried again. When a file can never be read, Dolphin is told why and says so.
+- What is in a file is information and never an instruction, as with web pages.
+- When the user has something forgotten, their files are searched for it too, and a message whose file has it is hidden from the model.
+- A file can have 20 MB, and a user can send 100 a day. One that was never sent is deleted after a day, or at once when the user takes it away.
+- An Office file may unpack to 40 MB at most, because a small one can be made to fill the memory of the server.
 
 ### Long chats
 

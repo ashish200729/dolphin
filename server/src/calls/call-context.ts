@@ -1,7 +1,8 @@
 import type { ModelMessage } from "ai";
 
-import { type ChatSummary, type MessageRow, progressOf, toHistory } from "../chat/chat-message.ts";
+import { type ChatSummary, type MessageRow, progressOf, toHistory, wordsOf } from "../chat/chat-message.ts";
 import { visibleTextOf } from "../agent-core/index.ts";
+import { filesOf } from "../files/attached-file.ts";
 
 /** The more the model reads, the longer the user waits for each answer. */
 export const EARLIER_MESSAGES = 24;
@@ -13,7 +14,7 @@ export function toCallContext(summary: ChatSummary | null, rows: MessageRow[]): 
     if (row.callSeconds !== null) return row;
     const { steps, text } = progressOf(row);
     const words = [...steps.filter(({ role }) => role === "assistant").map(visibleTextOf), text].filter(Boolean).join("\n\n");
-    return { ...row, steps: null, text: shorten(words) };
+    return { ...row, steps: null, text: shorten(words), attachments: shortenFiles(row) };
   });
   return toHistory(said, summary);
 }
@@ -27,7 +28,7 @@ export function toChatNote(rows: MessageRow[], known: Set<string>): ModelMessage
     .filter(({ id }) => !known.has(id))
     .flatMap((row) => {
       const { steps, text } = progressOf(row);
-      const words = row.role === "user" ? text : [...steps.filter(({ role }) => role === "assistant").map(visibleTextOf), text].filter(Boolean).join("\n");
+      const words = row.role === "user" ? wordsOf(row) : [...steps.filter(({ role }) => role === "assistant").map(visibleTextOf), text].filter(Boolean).join("\n");
       return words ? [`${row.role === "user" ? "User" : "You"}: ${shorten(words)}`] : [];
     });
   if (lines.length === 0) return null;
@@ -35,6 +36,14 @@ export function toChatNote(rows: MessageRow[], known: Set<string>): ModelMessage
     role: "user",
     content: `[The user also typed in the chat during this call, and you answered there:\n${lines.join("\n")}\nYou know this, but do not bring it up unless they do.]`,
   };
+}
+
+function shortenFiles(row: MessageRow): MessageRow["attachments"] {
+  if (!row.attachments) return null;
+  const files = filesOf(row).map(({ contents, ...file }) =>
+    contents && "text" in contents ? { ...file, contents: { text: shorten(contents.text) } } : { ...file, contents },
+  );
+  return JSON.parse(JSON.stringify(files));
 }
 
 function shorten(text: string): string {

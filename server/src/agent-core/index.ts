@@ -1,3 +1,5 @@
+export { sarvamKey } from "./providers/sarvam-key.ts";
+export { AgentError, classifyFailure } from "./runtime/failure.ts";
 export { contextWindow, isNearlyFull } from "./runtime/context-window.ts";
 export { estimateTokens, shortenToolResults, textOf } from "./runtime/messages.ts";
 export type { SpeakingStyle } from "./runtime/instructions.ts";

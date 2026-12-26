@@ -5,7 +5,7 @@ import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Temporal } from "temporal-polyfill";
 
 import { latestMessage, type LatestMessage, PAUSE_MS, stopReply } from "../chat/chat.store.ts";
-import { progressOf, toReply } from "../chat/chat-message.ts";
+import { progressOf, toReply, wordsOf } from "../chat/chat-message.ts";
 import { PrismaService } from "../prisma.service.ts";
 import type { Models } from "../prisma/contract.d.ts";
 import { changeForUser } from "../prisma/user-lock.ts";
@@ -85,9 +85,9 @@ export interface EpisodeInput {
   extendEpisodeId?: string;
 }
 
-/** What someone said in a message of the chat, as the user reads it. */
+/** What someone said in a message of the chat, as the user reads it. Of files, only their names. */
 export function saidIn(row: MessageRow): string {
-  return row.role === "assistant" ? toReply(row, progressOf(row)).text : row.text;
+  return row.role === "assistant" ? toReply(row, progressOf(row)).text : wordsOf(row);
 }
 
 function toReminderInfo(row: ReminderRow): ReminderInfo {
@@ -1365,6 +1365,7 @@ export class MemoryStore {
       // Their subtasks go with them, so whatever still works on one can save nothing more.
       await tx.orm.public.Job.where({ userId }).deleteAll();
       await tx.orm.public.PushToken.where({ userId }).deleteAll();
+      await tx.orm.public.Attachment.where({ userId }).deleteAll();
       await tx.orm.public.ChatMessage.where({ userId }).deleteAll();
       await tx.orm.public.UserProfile.where({ id: userId }).deleteAll();
     });

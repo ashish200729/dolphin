@@ -10,7 +10,8 @@ import {
 } from "@nestjs/common";
 import { waitUntil } from "@prisma/compute";
 
-import { estimateTokens, isNearlyFull, runAgent } from "../agent-core/index.ts";
+import { classifyFailure, estimateTokens, isNearlyFull, runAgent } from "../agent-core/index.ts";
+import { AttachmentService } from "../files/attachment.service.ts";
 import { JobService } from "../jobs/job.service.ts";
 import { toWriterInput } from "../jobs/reports.ts";
 import { MemoryService } from "../memory/memory.service.ts";
@@ -23,7 +24,7 @@ import {
   toHistory,
   toReply,
 } from "./chat-message.ts";
-import { ChatStore, MAX_HISTORY_ROWS } from "./chat.store.ts";
+import { ChatStore, MAX_HISTORY_ROWS, type NewMessage } from "./chat.store.ts";
 import { CompactionService } from "./compaction.service.ts";
 import { type ReplyEvent, ReplyRun } from "./reply-run.ts";
 import { keepSaving, type RunOutcome, saveEnd } from "./run-lease.ts";
@@ -54,6 +55,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     @Inject(JobService) private readonly jobs: JobService,
     @Inject(CompactionService) private readonly compaction: CompactionService,
     @Inject(MemoryService) private readonly memory: MemoryService,
+    @Inject(AttachmentService) private readonly attachments: AttachmentService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -78,10 +80,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     return row && this.describe(row);
   }
 
-  send(
-    userId: string,
-    message: { id: string; replyId: string; text: string },
-  ): Promise<ChatMessage[]> {
+  send(userId: string, message: NewMessage): Promise<ChatMessage[]> {
     return this.change(userId, async () => {
       const runId = randomUUID();
       const rows = await this.store.send(userId, message, runId);
@@ -190,7 +189,8 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     );
 
     try {
-      const { summary, rows } = await this.store.history(run.row);
+      const { summary, rows: unread } = await this.store.history(run.row);
+      const rows = await this.attachments.readAll(unread, run.controller.signal);
       const history = toHistory(rows, summary);
       isFull = rows.length >= MANY_MESSAGES || isNearlyFull(estimateTokens(history));
       const userRows = rows.filter((row) => row.role === "user");
@@ -239,8 +239,10 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
         }
       }
     } catch (error) {
-      this.logger.error(`Reply ${run.id} broke off`, stackOf(error));
-      if (!run.controller.signal.aborted) outcome = { status: "failed", failure: "internal" };
+      if (!run.controller.signal.aborted) {
+        this.logger.error(`Reply ${run.id} broke off`, stackOf(error));
+        outcome = { status: "failed", failure: classifyFailure(error).reason };
+      }
     }
 
     await stopSaving();
