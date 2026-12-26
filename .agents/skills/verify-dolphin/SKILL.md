@@ -21,6 +21,7 @@ All paths below are from the root of the repository.
 | `src/memory`, or what the model is told about memory | `cd server && npm run eval:memory -- 3` | 1 min | model only |
 | Instructions of helpers or of answers, the web tools | `cd server && npm run eval:answers -- /tmp/answers.md`, then **read the file** | 3 min | about $0.40 |
 | `src/calls`, the instructions of the caller | launch, then `cd server && npm run eval:call`, and read what was said | 1 min a flow | about 3 rupees a flow |
+| `src/connectors`, the mail tools | `npm test`, `npm run check:gmail`, then launch and `drive.mjs mail` | 2 min | model only |
 | `src/files` | `npm test`, then launch and `drive.mjs files` | 30 s | almost nothing |
 | What the user sees | launch, then `drive.mjs`, below | 1 to 5 min a flow | about $0.10 a flow |
 
@@ -60,7 +61,7 @@ It only reads. Run it first whenever something looks off.
 node .agents/skills/verify-dolphin/scripts/drive.mjs work
 ```
 
-Each run is a new user with an empty chat, and ends with `good` or `BROKEN` and that exit code. Flows: `work`, `several`, `stop`, `change`, `away`, `call`, `files`. [features/](features/README.md) says what each proves. Run them one after another.
+Each run is a new user with an empty chat, and ends with `good` or `BROKEN` and that exit code. Flows: `work`, `several`, `stop`, `change`, `away`, `call`, `files`, `mail`. [features/](features/README.md) says what each proves. Run them one after another.
 
 To drive it by hand, use these handles:
 

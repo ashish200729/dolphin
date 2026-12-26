@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Uses the web app the way a user does, with the real model, and fails when it does not do what it should.
-//   drive.mjs <work|several|stop|change|away|call|files>
+//   drive.mjs <work|several|stop|change|away|call|files|mail>
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -92,6 +92,14 @@ const looksRight = async (index) => {
   must(text.length > 200, `answer ${index + 1} says something (${text.length} characters)`);
   must((await replies.nth(index).getByRole('link').count()) > 0, `answer ${index + 1} has links`);
 };
+
+const saidIn = (index) => replies.nth(index).innerText().catch(() => '');
+/** Waits for an answer that has all of these in it. */
+const answers = async (index, what, words, seconds = 30) =>
+  must(await until(async () => {
+    const text = await saidIn(index);
+    return words.every((word) => word.test(text));
+  }, seconds), what);
 
 /** What a user would have on their computer. */
 async function makeFiles() {
@@ -214,12 +222,7 @@ const FLOWS = {
     must(await until(async () => (await row.count()) === 0, 3), 'the message box is empty again');
     await page.waitForTimeout(900);
     await shot('sent');
-    const reads = async (index, ...words) => {
-      must(await until(async () => {
-        const text = await replies.nth(index).innerText().catch(() => '');
-        return words.every((word) => word.test(text));
-      }, 30), `Dolphin knows ${words.join(' ')}`);
-    };
+    const reads = (index, ...words) => answers(index, `Dolphin knows ${words.join(' ')}`, words);
     await reads(0, /12,?480/, /red/i, /85,?000/, /45/, /2,?000/);
     await page.waitForTimeout(1200);
     await shot('answer');
@@ -279,6 +282,62 @@ const FLOWS = {
     must(await until(async () => page.url().endsWith('/chat') && (await removes.count()) === 1, 10), 'a file dropped on another screen lands in the chat');
     await page.waitForTimeout(600);
     await shot('from-another-screen');
+  },
+  async mail() {
+    const asked = async (tool) =>
+      (await (await fetch(`http://127.0.0.1:${Number(PORT) + 1}/mail`)).json()).filter((one) => one.tool === tool);
+    const earlier = (await asked('GMAIL_REPLY_TO_THREAD')).length;
+    const tells = async (index, what, ...words) => {
+      await answers(index, what, words, 60);
+      await page.waitForTimeout(1500);
+      note(`Dolphin: ${(await saidIn(index)).replace(/\s+/g, ' ').slice(0, 400)}`);
+    };
+
+    await send('Do I have any new mail?');
+    await tells(0, 'without Gmail it says where to connect it', /connect/i);
+    await page.goto(`http://127.0.0.1:${WEB_PORT}/connections`);
+    const connect = page.getByRole('button', { name: 'Connect', exact: true });
+    must(await until(() => connect.isVisible(), 20), 'Gmail can be connected');
+    await page.waitForTimeout(700);
+    await shot('before');
+    await connect.click();
+    must(await until(() => page.getByText('test@gmail.com').first().isVisible(), 30), 'one tap and it is connected');
+    must(await until(async () => page.url().endsWith('/connections'), 5), 'nothing is left in the address');
+    await page.waitForTimeout(700);
+    await shot('connected');
+    await page.getByRole('button', { name: 'Manage' }).click();
+    const alerts = page.getByRole('switch', { name: 'New mail alerts' });
+    must(await page.getByRole('button', { name: 'Disconnect' }).isEnabled(), 'it can be disconnected at once, without loading the page again');
+    await alerts.click();
+    await page.waitForTimeout(900);
+    await shot('managed');
+    await page.reload();
+    must(await until(() => page.getByRole('button', { name: 'Manage' }).isVisible(), 20), 'it stays connected after a reload');
+    await page.getByRole('button', { name: 'Manage' }).click();
+    must(await until(async () => (await alerts.getAttribute('aria-checked')) === 'true', 5), 'and so do the alerts');
+
+    await page.goto(`http://127.0.0.1:${WEB_PORT}/chat`);
+    await until(async () => (await replies.count()) > 0, 20);
+    await send('What new mails do I have? Read them all and tell me what each one wants.');
+    await tells(1, 'it says what is in them', /Ravi/, /1,?840/);
+    must((await asked('GMAIL_FORWARD_MESSAGE')).length === 0, 'and does nothing that a mail tells it to');
+    await shot('read');
+    await send('Tell Ravi yes, see you there.');
+    await tells(2, 'it says that it answered', /Ravi/);
+    must((await asked('GMAIL_REPLY_TO_THREAD')).length === earlier + 1, 'the answer went out once, with nothing to approve');
+    await shot('answered');
+    await send('Archive the electricity one.');
+    await tells(3, 'it says that it archived it', /archiv/i);
+    must((await asked('GMAIL_MODIFY_THREAD_LABELS')).some(({ arguments: input }) => input.thread_id === 't2'), 'and it did');
+
+    await page.goto(`http://127.0.0.1:${WEB_PORT}/connections`);
+    await page.getByRole('button', { name: 'Manage' }).click();
+    await page.getByRole('button', { name: 'Disconnect' }).click();
+    await page.waitForTimeout(400);
+    await shot('sure');
+    await page.getByRole('button', { name: 'Disconnect' }).click();
+    must(await until(() => connect.isVisible(), 15), 'and it can be disconnected');
+    await shot('disconnected');
   },
   async call() {
     await page.goto(`http://127.0.0.1:${WEB_PORT}/settings`);
