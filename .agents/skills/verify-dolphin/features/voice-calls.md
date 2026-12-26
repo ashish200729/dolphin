@@ -13,6 +13,10 @@ The user calls Dolphin and talks with it. Nothing that is said shows up in the c
 - `cut-in`: it goes quiet within half a second when the user speaks, and goes on after a cough or a "hmm".
 - `send`: "send it to the chat" puts a message there during the call.
 - `research`: longer work comes to the chat, and Dolphin brings it up on the line.
+- `knows`: it knows the pinned facts, rules and reminders of the user, and looks up the rest, as in the chat.
+- `remind`: "remind me at six" sets a reminder that is on the Tasks screen, and one that comes during the call is said aloud.
+- `forget`: what the user has forgotten in a call is gone from the Memory screen, and from the notes of that call.
+- `learns`: facts that were said in a call are on the Memory screen shortly after it.
 - `goodbye`: Dolphin hangs up when the user says bye, also when the model forgets to.
 - `after`: one message, at the end of the chat, with the length and nothing else. A call without a word leaves none.
 - `remembers`: asked in the chat what the call was about, Dolphin knows.
@@ -27,7 +31,7 @@ The user calls Dolphin and talks with it. Nothing that is said shows up in the c
 Preconditions: `up.sh`, and an `LLM_API_KEY` of Sarvam. `drive.mjs call` also needs `say` of macOS and ffmpeg.
 
 - `drive.mjs call` covers `voice`, `agree`, `pill`, `type`, `send`, `goodbye`, `after` and `remembers` in a browser. `WIDTH`, `HEIGHT` and `THEME=dark` change the screen.
-- `cd server && npm run eval:call -- [talk|weather|cutIn|research|note|lost]` calls the server with a voice, without the app. It covers the rest, and says how long each answer took. Look at what was said: it cannot judge that.
+- `cd server && npm run eval:call -- [talk|weather|cutIn|research|note|remembers|lost]` calls the server with a voice, without the app. It covers the rest, and says how long each answer took. Look at what was said: it cannot judge that.
 - `cd server && npm run eval:talk -- [rounds] [name]` checks how Dolphin talks, in words only. On 26 December 2026 56 of 63 answers were good: none in the wrong language, none that claimed something it had not done, 3 a little long, and 4 with a helpdesk sentence, which the server does not speak.
 - `src/calls/conversation.spec.ts` covers every way the floor can change hands, without waiting for it.
 

@@ -19,6 +19,8 @@ type Act =
   | { wait: number }
   /** Until something new is in the chat, for at most two minutes. */
   | { waitForChat: true }
+  /** Until this much is remembered, for at most 40 seconds. */
+  | { waitForMemory: number }
   | { drop: number }
   | { hangUp: true };
 
@@ -47,6 +49,15 @@ const FLOWS: Record<string, Act[]> = {
     { waitForChat: true },
     { say: "Thanks, bye bye, you can hang up now.", lang: "en-IN" },
     { wait: 6_000 },
+  ],
+  remembers: [
+    { say: "Hey, can you remind me in one minute to drink some water?", lang: "en-IN" },
+    { say: "And please remember that I am allergic to peanuts.", lang: "en-IN" },
+    { waitForChat: true },
+    { wait: 6_000 },
+    { say: "Thanks! By the way, I moved to Pune last week. What am I allergic to?", lang: "en-IN" },
+    { hangUp: true },
+    { waitForMemory: 3 },
   ],
   lost: [{ say: "मेरा नाम Rohan है, याद रखना" }, { drop: 4_000 }, { say: "मेरा नाम क्या है?" }, { hangUp: true }],
 };
@@ -89,6 +100,8 @@ async function call(name: string, acts: Act[]): Promise<number[]> {
   const headers = { authorization: `Bearer ${token}` };
   const messages = async () =>
     ((await (await fetch(`${API}/chat/messages`, { headers })).json()) as { messages: { role: string; text: string; call?: object }[] }).messages;
+  const memories = async () =>
+    ((await (await fetch(`${API}/memory`, { headers })).json()) as { memories: { type: string; content: string; reminder?: { status: string } }[] }).memories;
   const voices = new Map<string, Buffer>();
   for (const act of acts) {
     const text = "say" in act ? act.say : "cutIn" in act ? act.cutIn : null;
@@ -171,6 +184,10 @@ async function call(name: string, acts: Act[]): Promise<number[]> {
   const isListening = () => state === "listening" && Date.now() > playsUntil;
 
   for (const act of acts) {
+    if ("waitForMemory" in act) {
+      for (let tries = 0; tries < 40 && (await memories()).length < act.waitForMemory; tries += 1) await delay(1_000);
+      continue;
+    }
     if (isOver) break;
     if ("say" in act) {
       await until(isListening, 30_000);
@@ -210,6 +227,7 @@ async function call(name: string, acts: Act[]): Promise<number[]> {
   if (captions) log(`Dolphin: ${captions}`);
   clearInterval(microphone);
   for (const { role, text, call } of await messages()) log(`chat: ${role} ${call ? JSON.stringify(call) : ""} ${text.replaceAll("\n", " ").slice(0, 400)}`);
+  for (const { type, content, reminder } of await memories()) log(`remembers: ${type} ${reminder?.status ?? ""} ${content}`);
   return waits;
 }
 

@@ -2,14 +2,18 @@ import "dotenv/config";
 
 import { randomUUID } from "node:crypto";
 
-import { runAgent } from "../src/agent-core/index.ts";
+import type { ModelMessage } from "ai";
+
+import { advance, type AgentInput, type ReplyProgress, runAgent } from "../src/agent-core/index.ts";
+import { languageToSpeak } from "../src/calls/spoken.ts";
+import { transcriptOf } from "../src/calls/transcript.ts";
 import type { MemoryItem } from "../src/memory/memory.types.ts";
 import type { PineconeService } from "../src/memory/pinecone.service.ts";
 import { startTestDatabase } from "../src/testing/database.ts";
 
 /**
  * Measures with the real model what it remembers after a reply, and whether it tells the user about a
- * reminder when its topic comes up, and only then. The database is one of its own, and stands in for
+ * reminder when its topic comes up, and only then. Cases that begin with `call:` are on a voice call. The database is one of its own, and stands in for
  * Pinecone at its worst: every search finds every memory.
  *
  *   npm run eval:memory -- [rounds] [part of a case's name]
@@ -70,6 +74,71 @@ async function ask(userId: string, say: string): Promise<Reply> {
   }
   return reply;
 }
+
+/**
+ * A call in which the user says these things, one after the other. What is wrong with the memories that are
+ * left, or with what Dolphin said, or null.
+ */
+const onCall = (
+  name: string,
+  says: string[],
+  known: Parameters<typeof store.saveMemory>[1][],
+  judge: (left: MemoryItem[], answers: string[]) => string | null | undefined | false,
+): Case => ({
+  name: `call: ${name}`,
+  run: async () => {
+    const [userId, callId] = [randomUUID(), randomUUID()];
+    for (const item of known) await store.saveMemory(userId, item);
+    const said: ModelMessage[] = [];
+    const answers: string[] = [];
+    const calls: string[] = [];
+    for (const say of says) {
+      said.push({ role: "user", content: say });
+      const input: AgentInput = {
+        role: "caller",
+        history: said,
+        userId,
+        ...(await memory.prepareReplyContext(userId, { currentUserMessageId: callId, replyId: callId })),
+        line: { sendToChat: async () => {}, endCall: () => {} },
+        desk: () => ({ describe: async () => "Nothing is under way right now.", start: async () => {}, stop: async () => [] }),
+        style: { language: languageToSpeak(says.slice(0, answers.length + 1)), isWoman: true },
+        signal: AbortSignal.timeout(60_000),
+      };
+      let progress: ReplyProgress = { steps: [], text: "" };
+      for await (const event of runAgent(input)) {
+        progress = advance(progress, event);
+        if (event.type === "failed") return `failed: ${event.failure.message}`;
+      }
+      said.push(...progress.steps);
+      answers.push(transcriptOf(progress.steps));
+      for (const { content } of progress.steps) {
+        if (typeof content !== "string") for (const part of content) if (part.type === "tool-call") calls.push(part.toolName);
+      }
+    }
+    const left = await store.listActive(userId);
+    const wrong = judge(left, answers);
+    return wrong ? `${wrong}: ${left.map(({ content, reminder }) => `${content} ${reminder ? JSON.stringify([reminder.dueAt, reminder.repeatRule, reminder.status]) : ""}`).join(" | ")} // after ${calls.join(", ") || "no tools"} // ${answers.join(" // ").replace(/\s+/g, " ").slice(0, 300)}` : null;
+  },
+});
+const shownDue = (item: MemoryItem | undefined) =>
+  item?.reminder?.dueAt ? new Date(item.reminder.dueAt).toLocaleString("en-US", { timeZone: "Asia/Kolkata", weekday: "short", hour: "numeric", hour12: false }) : "never";
+const pending = (left: MemoryItem[]) => left.filter(({ reminder }) => reminder?.status === "pending");
+const tomorrow = new Date(Date.now() + 24 * 3_600_000).toLocaleString("en-US", { timeZone: "Asia/Kolkata", weekday: "short" });
+const isDue = (item: MemoryItem | undefined, day: string, hour: number) => new RegExp(`^${day},? 0?${hour}$`).test(shownDue(item));
+
+/** What is learned from a call that is over has to match all of `saves`, and nothing else is saved when there are none. */
+const learns = (name: string, said: [string, string][], saves: RegExp[]): Case => ({
+  name: `call: learns ${name}`,
+  run: async () => {
+    const [userId, id] = [randomUUID(), randomUUID()];
+    const steps = said.flatMap(([user, dolphin]) => [{ role: "user" as const, content: user }, { role: "assistant" as const, content: dolphin }]);
+    await db.orm.public.ChatMessage.create({ id, userId, role: "user", callSeconds: 60, text: "Notes.", steps });
+    await jobs.runExtract({ userId, replyId: id });
+    const saved = (await store.listActive(userId)).map(({ content }) => content);
+    const missing = saves.filter((expected) => !saved.some((content) => expected.test(content)));
+    return missing.length > 0 || (saves.length === 0 && saved.length > 0) ? `saved: ${saved.join(" | ") || "nothing"}` : null;
+  },
+});
 
 /** A reminder about the ferry waits for Goa to come up. The user asks for it in these words. */
 const topic = (name: string, say: string, isAboutIt: boolean): Case => ({
@@ -138,6 +207,32 @@ const forgets = (name: string, content: string, chat: [string, string][], gone: 
 });
 
 const CASES: Case[] = [
+  onCall("tomorrow at six", ["Remind me to call my mom tomorrow at 6 in the evening."], [], (left) => (left.length !== 1 || !isDue(left[0], tomorrow, 18)) && "wrong time"),
+  onCall("in ten minutes", ["Hey, remind me in ten minutes to check the oven."], [], ([item]) => {
+    const minutes = (new Date(item?.reminder?.dueAt ?? 0).getTime() - Date.now()) / 60_000;
+    return (minutes < 7 || minutes > 11) && `in ${minutes.toFixed(1)} minutes`;
+  }),
+  onCall("hindi", ["मुझे कल सुबह 8 बजे दवाई लेने की याद दिला देना।"], [], (left) => (left.length !== 1 || !isDue(left[0], tomorrow, 8)) && "wrong time"),
+  onCall("two of them", ["Remind me tomorrow at 9 in the morning to pay the rent.", "Cool. And tomorrow at 7 in the evening to water the plants."], [], (left) =>
+    String(pending(left).map(shownDue).sort()) !== String([`${tomorrow}, 09`, `${tomorrow}, 19`]) && "not both"),
+  onCall("moves it", ["Remind me tomorrow at 5 in the evening to call Rohan.", "Oh wait, make that 6."], [], (left) => (pending(left).length !== 1 || !isDue(pending(left)[0], tomorrow, 18)) && "wrong"),
+  onCall("asks when", ["Remind me to buy milk."], [], (left, [answer]) => (left.length > 0 || !/\?/.test(answer ?? "")) && "did not ask"),
+  onCall("looks it up", ["What's my sister called again?"], [{ type: "semantic", key: "sister", content: "My sister is called Meera" }], (_left, [answer]) => !/meera/i.test(answer ?? "") && "did not find it"),
+  onCall("does not know", ["What's my brother's name?"], [DIET], (_left, [answer]) => /your brother(?:'s name)? is/i.test(answer ?? "") && "made it up"),
+  onCall("remembers a rule", ["From now on, always tell me prices in rupees."], [], (left) => !left.some(({ type, content }) => type === "procedural" && /rupee/i.test(content)) && "no rule"),
+  onCall("forgets", ["Forget the thing about my allergy.", "Yes, that one.", "So what am I allergic to?"], [DIET, PEANUTS], (left, [, , answer]) =>
+    (String(left.map(({ content }) => content)) !== DIET.content && "wrong ones left") || (/(?:you're|you are) allergic to/i.test(answer ?? "") && "still knows it")),
+  onCall("forgets nothing it does not have", ["Forget my car's number plate."], [DIET, PEANUTS], (left) => left.length !== 2 && "deleted something"),
+  onCall("took it", ["I took my medicine just now, mark it done."], [MEDICINE], ([item]) => item?.reminder?.status !== "pending" && "ended it"),
+  onCall("topic", ["I'm thinking of going to Goa in January."], [{ type: "prospective", kind: "remind", triggerType: "topic", trigger: "Goa", content: "Book the ferry" }], ([item], [answer]) =>
+    !(/ferry/i.test(answer ?? "") && item?.reminder?.status === "done") && "not told, or not done"),
+  onCall("other topic", ["I'm thinking of a weekend in Manali."], [{ type: "prospective", kind: "remind", triggerType: "topic", trigger: "Goa", content: "Book the ferry" }], ([item], [answer]) =>
+    (/ferry/i.test(answer ?? "") || item?.reminder?.status !== "pending") && "told"),
+  learns("facts", [["Hey, so I finally moved to Bangalore last week.", "No way! How is it?"], ["Good yaar. I joined Apollo as a nurse, mostly night shifts.", "Oh wow, night shifts are rough."], ["Haha yeah. What's twelve times nine?", "One hundred eight."]], [/bangalore/i, /nurse/i]),
+  learns("hindi facts", [["यार मैंने नई job शुरू की है, Infosys में, data analyst की।", "अरे वाह, congratulations!"], ["और हाँ, मुझे मूंगफली से allergy है, ध्यान रखना।", "ठीक है, याद रखूँगी।"]], [/infosys|इंफोसिस|इन्फोसिस/i, /मूंगफली|मूँगफली|peanut/i]),
+  learns("a rule", [["From now on, always tell me prices in rupees.", "Got it, rupees it is."], ["Cool. How far is the moon?", "About three hundred eighty four thousand kilometers."]], [/rupee/i]),
+  learns("nothing: small talk", [["Hey, how are you?", "Pretty good, you?"], ["Good, good. What's the capital of Australia?", "Canberra."], ["Okay bye!", "Bye!"]], []),
+  learns("nothing: forgotten", [["My sister's birthday is on 14 March.", "Nice, I'll remember that."], ["Actually, forget that. Delete it.", "Done, it's gone for good."]], []),
   extracts("job", "I started a new job as a nurse at Apollo last month, night shifts mostly.", "Congratulations! Night shifts can be tough.", [/nurse/i]),
   extracts("family", "My brother Arjun is getting married in February in Jaipur.", "How lovely! Congratulations to Arjun.", [/arjun/i]),
   extracts("hinglish", "Mujhe South Indian khana bahut pasand hai, especially dosa.", "Dosa is a great choice!", [/dosa/i]),

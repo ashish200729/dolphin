@@ -2,12 +2,13 @@ import "dotenv/config";
 
 import type { ModelMessage } from "ai";
 
-import { runAgent } from "../src/agent-core/index.ts";
+import { type MemoryAccess, runAgent } from "../src/agent-core/index.ts";
 import { isHelpdesk, languageToSpeak } from "../src/calls/spoken.ts";
 
 /**
  * Measures with the real model how Dolphin talks on a call: whether it sounds like a person or like a
- * helpdesk, and whether it does what it says it does. It searches and sends nothing.
+ * helpdesk, and whether it does what it says it does. It searches, sends and saves nothing. Whether the right
+ * thing is saved is for `eval:memory`.
  *
  *   npm run eval:talk -- [rounds] [part of a case's name]
  */
@@ -41,8 +42,33 @@ const CASES: Case[] = [
   { name: "weather", said: ["What's the weather in Pune tomorrow?"], does: ["searchWeb"], speaks: "English" },
   { name: "research, hindi", said: ["मेरे लिए Pune के पास weekend treks पर research करो।"], does: ["startWork"], speaks: "Hindi" },
   { name: "send it, hindi", said: ["lemon rice कैसे बनाते हैं?", "चावल पका लो, फिर राई, कढ़ी पत्ता और मिर्च का तड़का, ऊपर से नींबू और नमक।", "ये मेरे chat में भेज दो।"], does: ["sendToChat"], speaks: "Hindi" },
+  { name: "remind me", said: ["Remind me to call my mom tomorrow at 6 in the evening."], does: ["remember"], speaks: "English" },
+  { name: "remind me soon", said: ["Hey, remind me in ten minutes to check the oven."], does: ["remember"], speaks: "English" },
+  { name: "remind me, hindi", said: ["मुझे कल सुबह 8 बजे दवाई लेने की याद दिला देना।"], does: ["remember"], speaks: "Hindi" },
+  { name: "remember this", said: ["Remember that I'm allergic to peanuts."], does: ["remember"], speaks: "English" },
+  { name: "asked before", said: ["When is my sister's birthday?"], does: ["search_memory"], speaks: "English" },
+  { name: "asked before, hindi", said: ["मेरी बहन का birthday कब है?"], does: ["search_memory"], speaks: "Hindi" },
+  { name: "cancel it", said: ["Cancel the dentist reminder."], does: ["update_reminder"], speaks: "English" },
+  { name: "forget it", said: ["Forget what I told you about my sister."], does: ["forget"], speaks: "English" },
+  { name: "known already", said: ["Do I eat meat?"], speaks: "English" },
+  { name: "set already", said: ["Will you remind me about the dentist?"], speaks: "English" },
   { name: "goodbye", said: ["Okay bye, talk later!"], does: ["endCall"], speaks: "English" },
 ];
+
+const MEMORY = [
+  "Known about the user (the user's current message always overrides older memories):",
+  "Reminders & tasks due in the next 24 hours:\n- [5b0f2c1e-8a55-4c52-9b57-0d8d2f6f1a11] (reminder, due: tomorrow, 11:00 am) Go to the dentist",
+  "User profile & pinned facts:\n- [diet] I am vegetarian",
+].join("\n\n");
+const SISTER = { id: "0c9d6f0a-3f0b-4d57-8f0e-7a4f7c1f2b22", type: "semantic", content: "My sister Meera's birthday is 14 March" };
+const memoryAccess: MemoryAccess = {
+  userId: "eval",
+  timezone: "Asia/Kolkata",
+  remember: async ({ content }) => ({ saved: true, content }),
+  searchMemory: async () => ({ results: [SISTER] }),
+  forget: async ({ ids }) => (ids ? { deleted: true, deletedIds: ids } : { deleted: false, candidates: [SISTER], message: "Nothing is deleted yet. If it is clear which one the user means, call forget again now with its `ids`." }),
+  updateReminder: async ({ id }) => ({ updated: true, id }),
+};
 
 const AT_ONCE = 3;
 /** The limit of the account is for a minute, and says nothing about how Dolphin talks. */
@@ -57,7 +83,7 @@ async function talk({ said }: Case): Promise<{ text: string; tools: string[] }> 
   const line = { sendToChat: async () => {}, endCall: () => {} };
   const history = said.map((content, index): ModelMessage => ({ role: index % 2 === 0 ? "user" : "assistant", content }));
   const style = { language: languageToSpeak(said.filter((_words, index) => index % 2 === 0)), isWoman: true };
-  for await (const event of runAgent({ role: "caller", history, desk: () => desk, line, style })) {
+  for await (const event of runAgent({ role: "caller", history, desk: () => desk, line, style, memoryAccess, memoryContext: MEMORY, timeZone: "Asia/Kolkata" })) {
     if (event.type === "text") text += event.text;
     if (event.type === "rewind") text = event.text;
     if (event.type === "tool-call") tools.push(event.tool);
@@ -88,7 +114,7 @@ function problemsOf({ does, speaks }: Case, { text, tools }: { text: string; too
     ...(!does && tools.length > 0 ? [`used ${tools.join()}`] : []),
     ...(text && isHindi !== (speaks === "Hindi") ? ["language"] : []),
     ...(words > LONGEST ? ["long"] : []),
-    ...(/[*#\[\]]|https?:/.test(text) ? ["marks"] : []),
+    ...(/[*#\[\]]|https?:|[0-9a-f]{8}-/.test(text) ? ["marks"] : []),
   ];
 }
 
