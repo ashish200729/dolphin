@@ -97,24 +97,25 @@ export class ChatStore {
   /**
    * False when `before`, the summary that this one was made from, is no longer the latest: another server
    * has replaced it, or something was taken out of it that the user wants forgotten. The same when that
-   * happened to one of the messages it was made from.
+   * happened to one of the messages it was made from: they are hidden, and the summary of a call is changed.
    */
   saveSummary(
     userId: string,
     before: ChatSummary | null,
     next: ChatSummary,
-    messageIds: string[],
+    messages: Pick<MessageRow, "id" | "text">[],
   ): Promise<boolean> {
     return this.change(userId, async (tx) => {
-      const forgotten = await tx.orm.public.ChatMessage.where({ userId, hiddenFromAi: true })
-        .where((m) => m.id.in(messageIds))
-        .select("id")
-        .first();
-      if (forgotten) return false;
+      const textOf = new Map(messages.map(({ id, text }) => [id, text]));
+      const current = await tx.orm.public.ChatMessage.where({ userId })
+        .where((m) => m.id.in([...textOf.keys()]))
+        .select("id", "text", "hiddenFromAi")
+        .all();
+      if (current.some(({ id, text, hiddenFromAi }) => hiddenFromAi || text !== textOf.get(id))) return false;
       const values = { text: toStorable(next.text), upTo: next.upTo };
-      const current = await tx.orm.public.ChatSummary.first({ userId });
-      if (current?.upTo !== before?.upTo || current?.text !== before?.text) return false;
-      if (current) await tx.orm.public.ChatSummary.where({ userId }).updateAndCount(values);
+      const latest = await tx.orm.public.ChatSummary.first({ userId });
+      if (latest?.upTo !== before?.upTo || latest?.text !== before?.text) return false;
+      if (latest) await tx.orm.public.ChatSummary.where({ userId }).updateAndCount(values);
       else await tx.orm.public.ChatSummary.create({ userId, ...values });
       return true;
     });

@@ -352,7 +352,7 @@ describe("memory system", { timeout: 60_000 }, () => {
     // Summary boundary: history skips messages covered by ChatSummary.
     const msgRow = await chatStore.find(userA, nextMsgId);
     const summary = { text: "Earlier chat summary", upTo: msgRow!.position };
-    assert.equal(await chatStore.saveSummary(userA, null, summary, [nextMsgId]), true);
+    assert.equal(await chatStore.saveSummary(userA, null, summary, [msgRow!]), true);
     const afterSummary = await chatStore.history(replyRow!);
     assert.equal(afterSummary.summary?.text, "Earlier chat summary");
     assert.ok(!afterSummary.rows.some((r) => r.position <= msgRow!.position));
@@ -653,6 +653,113 @@ describe("memory system", { timeout: 60_000 }, () => {
     assert.equal(await db.orm.public.ForgottenMemory.first({ userId }), null);
     assert.equal((await chatStore.find(userId, replyId))?.hiddenFromAi, true);
     assert.equal(read.filter((prompt) => prompt.includes("2+2")).length, 1);
+  });
+
+  it("takes what is forgotten out of a call once it is over, and leaves the rest of it", async () => {
+    const userId = randomUUID();
+    const { ChatMessage, ForgottenMemory } = db.orm.public;
+    const id = randomUUID();
+    const steps = [{ role: "user" as const, content: "I live in Pune. Forget that. And book Goa." }];
+    await ChatMessage.create({ id, userId, role: "user", steps, callSeconds: 60, runId: randomUUID(), leaseExpiresAt: new Date(Date.now() + 60_000) });
+    await ChatMessage.create({ id: randomUUID(), userId, role: "assistant", status: "finished", text: "Reminder: Drink water" });
+    const { memory } = await store.saveMemory(userId, { type: "semantic", key: "city", content: "Lives in Pune" }, [id]);
+    let asked = 0;
+    await answerJobs((system, prompt) => {
+      asked += 1;
+      if (/Find EVERY message/.test(system)) return { messages: [Number(/\[(\d+)\] Voice call: [^\n]*Pune/.exec(prompt)?.[1])] };
+      assert.match(prompt, /Current notes of a voice call:\nLives in Pune\. Wants Goa booked\./);
+      return { summary: "Wants Goa booked." };
+    });
+
+    // The call goes on, and would write it again.
+    assert.deepEqual((await store.forgetMemories(userId, [memory.id], id)).hiddenMessageIds, []);
+    await jobs.runForget(userId);
+    assert.equal(asked, 0);
+
+    await ChatMessage.where({ id }).updateAndCount({ runId: null, leaseExpiresAt: null, text: "Lives in Pune. Wants Goa booked." });
+    await jobs.runForget(userId);
+    assert.equal(await ForgottenMemory.first({ userId }), null);
+    const rows = await ChatMessage.where({ userId }).orderBy((m) => m.position.asc()).all();
+    assert.deepEqual(rows.map(({ text, hiddenFromAi }) => [text, hiddenFromAi]), [["Wants Goa booked.", false], ["Reminder: Drink water", false]]);
+    // Nor is it left in the words themselves.
+    assert.doesNotMatch(JSON.stringify(rows), /Pune/);
+  });
+
+  it("learns nothing from a call that was forgotten, also when its summary leaves it out", async () => {
+    const userId = randomUUID();
+    const id = randomUUID();
+    const steps = [{ role: "user" as const, content: "I live in Pune. I have a cat." }];
+    await db.orm.public.ChatMessage.create({ id, userId, role: "user", steps, callSeconds: 60, text: "Has a cat." });
+    const city = () => store.saveMemory(userId, { type: "semantic", key: "city", content: "Lives in Pune" });
+    const forget = async () => store.forgetMemories(userId, [(await city()).memory.id]);
+    let read = "";
+    let meanwhile = forget;
+    await answerJobs(async (system, prompt) => {
+      if (/Find EVERY message/.test(system)) return { messages: /Pune/.test(prompt.split("Messages:")[1] ?? "") ? [1] : [] };
+      if (/Current notes/.test(prompt)) return { summary: "Has a cat." };
+      read = prompt;
+      await meanwhile();
+      const said = prompt.split("A voice call between them")[1] ?? "";
+      return { semantic: [{ key: "pet", content: "Has a cat" }, ...(/Pune/.test(said) ? [{ key: "city", content: "Lives in Pune" }] : [])] };
+    });
+
+    // It is forgotten while the job reads the call, and then before it starts.
+    await assert.rejects(jobs.runExtract({ userId, replyId: id }));
+    assert.match(read, /Pune/);
+    read = "";
+    await assert.rejects(jobs.runExtract({ userId, replyId: id }));
+    assert.equal(read, "");
+    assert.deepEqual(await store.listActive(userId), []);
+
+    meanwhile = async () => ({ deletedIds: [], hiddenMessageIds: [] });
+    await jobs.runForget(userId);
+    await jobs.runExtract({ userId, replyId: id });
+    assert.deepEqual((await store.listActive(userId)).map(({ content }) => content), ["Has a cat"]);
+  });
+
+  it("does not finish forgetting before a call that goes on is over", async () => {
+    const userId = randomUUID();
+    const id = randomUUID();
+    await db.orm.public.ChatMessage.create({ id, userId, role: "user", steps: [{ role: "user", content: "Hi" }], callSeconds: 1, runId: randomUUID(), leaseExpiresAt: new Date() });
+    const { memory } = await store.saveMemory(userId, { type: "semantic", key: "city", content: "Lives in Pune" });
+    await answerJobs(() => ({ messages: [] }));
+    await store.forgetMemories(userId, [memory.id]);
+    for (let round = 0; round < 3; round += 1) await jobs.runForget(userId);
+    // Waiting for it is no failure, which would put it off for longer each time.
+    assert.equal((await db.orm.public.ForgottenMemory.first({ userId }))?.tries, 0);
+    await db.orm.public.ChatMessage.where({ id }).updateAndCount({ leaseExpiresAt: null });
+    await jobs.runForget(userId);
+    assert.equal(await db.orm.public.ForgottenMemory.first({ userId }), null);
+  });
+
+  it("does not read past a call for episodes before there is a summary of it", async () => {
+    const userId = randomUUID();
+    const { ChatMessage } = db.orm.public;
+    const [before, call, after] = [randomUUID(), randomUUID(), randomUUID()];
+    await ChatMessage.create({ id: before, userId, role: "user", text: "Hi" });
+    await ChatMessage.create({ id: call, userId, role: "user", callSeconds: 60, leaseExpiresAt: new Date() });
+    await ChatMessage.create({ id: after, userId, role: "user", text: "Still there?" });
+    const ids = async () => (await store.getMessagesForEpisodes(userId)).map(({ id }) => id);
+    assert.deepEqual(await ids(), [before]);
+    await ChatMessage.where({ id: call }).updateAndCount({ leaseExpiresAt: null, text: "Planned Goa." });
+    assert.deepEqual(await ids(), [before, call, after]);
+  });
+
+  it("does not let a call change what Dolphin saved during it", async () => {
+    const userId = randomUUID();
+    const id = randomUUID();
+    await db.orm.public.ChatMessage.create({ id, userId, role: "user", steps: [{ role: "user", content: "I moved to Delhi." }], callSeconds: 60 });
+    await delay(5);
+    const { memoryAccess } = await service.prepareReplyContext(userId, { currentUserMessageId: id, replyId: id });
+    await memoryAccess.remember({ type: "semantic", key: "city", content: "Lives in South Delhi" });
+    let read = "";
+    await answerJobs((_system, prompt) => {
+      read = prompt;
+      return { semantic: [{ key: "city", content: "Lives in Delhi" }, { key: "pet", content: "Has a cat" }] };
+    });
+    await jobs.runExtract({ userId, replyId: id });
+    assert.match(read, /voice call[\s\S]*User: I moved to Delhi\./);
+    assert.deepEqual((await store.listActive(userId)).map(({ content }) => content).sort(), ["Has a cat", "Lives in South Delhi"]);
   });
 
   it("finds what is forgotten in the files of a message too", async () => {

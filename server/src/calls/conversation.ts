@@ -397,7 +397,7 @@ export class Conversation {
       if (event.type === "tool-call") {
         sayWhatIsWhole(true);
         if (!turn.words && WEB_TOOLS.includes(event.tool)) this.say(turn, lineFor("oneSecond", this.language));
-        this.fillSilence(turn, this.timing.slowToolMs);
+        this.fillSilence(turn, turn.words ? this.timing.slowToolMs : this.timing.firstWordsMs);
       }
       // After a goodbye there is nothing to add.
       if (turn.hangsUp && event.type === "step") {

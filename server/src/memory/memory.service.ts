@@ -58,9 +58,9 @@ export class MemoryService {
     return { timeZone, memoryContext, memoryAccess };
   }
 
-  /** Triggers non-blocking background extraction and episode check after a reply finishes. */
+  /** Triggers non-blocking background extraction and episode check after a reply finishes, or a call is summarized. */
   onReplyFinished(userId: string, replyId: string): void {
-    // What was forgotten in this reply had to wait for its end.
+    // What was forgotten in it had to wait for its end.
     this.jobs.forgetSoon(userId);
     void this.jobs.enqueueAfterReply(userId, replyId);
   }
@@ -71,6 +71,10 @@ export class MemoryService {
 
   listReminders(userId: string): Promise<MemoryItem[]> {
     return this.store.listReminders(userId);
+  }
+
+  remindedSince(userId: string, since: Date): Promise<MemoryItem[]> {
+    return this.store.remindedSince(userId, since);
   }
 
   async deleteMemory(userId: string, id: string): Promise<{

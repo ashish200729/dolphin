@@ -65,7 +65,7 @@ export class CompactionService implements BeforeApplicationShutdown {
         userId,
         summary,
         { text, upTo: last.position },
-        old.map(({ id }) => id),
+        old,
       );
       // Another server was faster and goes on with it, or the user has had something in it forgotten.
       if (!isSaved) return;

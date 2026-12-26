@@ -15,7 +15,8 @@ import IORedis from "ioredis";
 import { z } from "zod";
 
 import { MEMORY_TOOLS } from "../agent-core/tools/index.ts";
-import { progressOf } from "../chat/chat-message.ts";
+import { transcriptOf } from "../calls/transcript.ts";
+import { isOpen, progressOf } from "../chat/chat-message.ts";
 import { LONGEST_SUMMARY } from "../chat/summary.ts";
 import { describeFiles, filesOf } from "../files/attached-file.ts";
 import type { Models } from "../prisma/contract.d.ts";
@@ -30,6 +31,8 @@ const EPISODES_QUEUE = "dolphin-memory-episodes";
 const CATCH_UP_EVERY_MS = 30_000;
 /** What was said matters more than all of a long answer. */
 const LONGEST_SAID = 6_000;
+/** All that is said in an hour, both sides. */
+const LONGEST_CALL = 60_000;
 /** How much of the chat is looked through at a time for what has to be forgotten. */
 const FORGET_BATCH_TOKENS = 12_000;
 const FORGET_BATCH_EPISODES = 20;
@@ -367,12 +370,17 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
     }
   }
 
-  /** Post-reply job: extract semantic facts & procedural corrections from the latest exchange. */
+  /** Post-reply job: extract semantic facts & procedural corrections from the latest exchange, or from a call. */
   async runExtract({ userId, replyId }: ExtractPayload): Promise<void> {
     if (!process.env.LLM_API_KEY) return;
     const exchange = await this.store.getExchange(userId, replyId);
     if (!exchange) return;
     const { userMessages, assistantMessage } = exchange;
+    // A call is not hidden when something in it is forgotten, but rewritten, and only then can it be read.
+    const waitForForgetting = async () => {
+      if (!assistantMessage && (await this.store.hasForgotten(userId))) throw new Error("Something may still have to be forgotten in the call.");
+    };
+    await waitForForgetting();
 
     const existing = await this.store.listForExtraction(userId);
     const existingSemanticList = existing.semantic.map((m) => ({
@@ -411,8 +419,14 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
     const prompt = [
       `Existing semantic memories:\n${JSON.stringify(existingSemanticList)}`,
       `Existing procedural rules:\n${JSON.stringify(existingRulesList)}`,
-      `User ${userMessages.length > 1 ? "messages, oldest first" : "message"}:\n${userMessages.map(saidIn).join("\n\n").slice(-LONGEST_SAID)}`,
-      `Dolphin reply:\n${saidIn(assistantMessage).slice(0, LONGEST_SAID)}`,
+      ...(assistantMessage
+        ? [
+            `User ${userMessages.length > 1 ? "messages, oldest first" : "message"}:\n${userMessages.map(saidIn).join("\n\n").slice(-LONGEST_SAID)}`,
+            `Dolphin reply:\n${saidIn(assistantMessage).slice(0, LONGEST_SAID)}`,
+          ]
+        : [
+            `A voice call between them, oldest first. The words come from speech recognition, so correct what is plainly misheard, and leave out what you cannot make sense of. Write \`content\` in the letters they are written in here:\n${userMessages.map((call) => transcriptOf(progressOf(call).steps) || call.text).join("\n").slice(-LONGEST_CALL)}`,
+          ]),
     ].join("\n\n");
 
     try {
@@ -425,9 +439,10 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
         throw new Error("None of the entries can be read.");
       }
       // The user may have had it forgotten while the model was at it.
+      await waitForForgetting();
       const now = await this.store.getExchange(userId, replyId);
       if (now?.userMessages.length !== userMessages.length) return;
-      const sourceMessageIds = [...userMessages.map(({ id }) => id), assistantMessage.id];
+      const sourceMessageIds = [...userMessages, ...(assistantMessage ? [assistantMessage] : [])].map(({ id }) => id);
       const origin = { saidAt: userMessages.at(-1)?.createdAt };
 
       for (const item of facts) {
@@ -510,7 +525,7 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
     const recentEpisode = existingEpisodes[0] ?? null;
 
     const transcript = batch
-      .map((m) => `[${m.createdAt.toISOString()}] ${m.role === "user" ? "User" : "Dolphin"}: ${saidIn(m).slice(0, LONGEST_SAID)}`)
+      .map((m) => `[${m.createdAt.toISOString()}] ${speakerOf(m)}: ${saidIn(m).slice(0, LONGEST_SAID)}`)
       .join("\n");
 
     const system = [
@@ -577,8 +592,8 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
   }
 
   /**
-   * Takes what the user has had forgotten out of Pinecone, the chat as the model reads it, its summary and
-   * the episodes. It stays in `ForgottenMemory` until all of that has worked.
+   * Takes what the user has had forgotten out of Pinecone, the chat as the model reads it, its summary, the
+   * calls and the episodes. It stays in `ForgottenMemory` until all of that has worked.
    */
   async runForget(userId: string): Promise<void> {
     const forgotten = await this.store.takeForgotten(userId);
@@ -601,9 +616,14 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
     for (let round = 0; round < MOST_SCRUBS; round += 1) {
       const messages = await this.store.readableMessages(userId);
       // Those that came meanwhile were perhaps written from what is hidden by now.
-      const unread = messages.filter(({ id, status }) => status !== "working" && !isRead.has(id));
+      const unread = messages.filter((row) => !isOpen(row) && !isRead.has(row.id));
       if (unread.length === 0) break;
-      await this.store.hideExchanges(userId, messages, await this.findMentions(forgotten, unread));
+      const mentions = await this.findMentions(forgotten, unread);
+      // A call is about much else too, so it is not hidden as a message is, unless there is no summary to keep.
+      for (const { id, text } of unread.filter((row) => row.callSeconds !== null && row.text && mentions.delete(row.id))) {
+        await this.store.rewriteCall(userId, id, await this.withoutForgotten(forgotten, "notes of a voice call", text));
+      }
+      await this.store.hideExchanges(userId, messages, mentions);
       for (const { id } of unread) isRead.add(id);
       progress.isSummaryDone = false;
     }
@@ -634,7 +654,7 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
     for (const batch of inBatches(messages.map((row) => ({ row, text: readableText(row) })))) {
       const { messages: numbers } = await runBackgroundJson(
         system,
-        `Forgotten:\n${listOf(forgotten)}\n\nMessages:\n${batch.map(({ row, text }, index) => `[${index + 1}] ${row.role === "user" ? "User" : "Dolphin"}: ${text}`).join("\n\n")}`,
+        `Forgotten:\n${listOf(forgotten)}\n\nMessages:\n${batch.map(({ row, text }, index) => `[${index + 1}] ${speakerOf(row)}: ${text}`).join("\n\n")}`,
         mentionsSchema,
         { signal: this.shutdown.signal },
       );
@@ -649,23 +669,29 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
   private async forgetInSummary(userId: string, forgotten: ForgottenRow[], tries = 1): Promise<void> {
     const summary = await this.store.getSummary(userId);
     if (!summary?.text) return;
-    const system = [
-      "The user asked to permanently forget specific information.",
-      "Remove EVERY reference to it from the summary of their chat, also that they asked to forget it.",
-      "Keep all unrelated facts untouched and keep the same language and style.",
-      'Return ONLY valid JSON: {"summary": "updated summary"}.',
-    ].join("\n");
-    const parsed = await runBackgroundJson(
-      system,
-      `Forgotten:\n${listOf(forgotten)}\n\nCurrent summary of the chat:\n${summary.text}`,
-      summarySchema,
-      { signal: this.shutdown.signal },
-    );
-    if (parsed.summary === summary.text) return;
-    if (await this.store.replaceSummaryText(userId, summary.text, parsed.summary)) return;
+    const text = await this.withoutForgotten(forgotten, "summary of the chat", summary.text);
+    if (text === summary.text) return;
+    if (await this.store.replaceSummaryText(userId, summary.text, text)) return;
     // The chat was summarized further from what it said before, so it has to be taken out of that too.
     if (tries === MOST_SCRUBS) throw new Error("The summary of the chat keeps changing.");
     await this.forgetInSummary(userId, forgotten, tries + 1);
+  }
+
+  /** The same text, but for what was forgotten. `what` says what kind of text it is. */
+  private async withoutForgotten(forgotten: ForgottenRow[], what: string, text: string): Promise<string> {
+    const system = [
+      "The user asked to permanently forget specific information.",
+      `Remove EVERY reference to it from the ${what}, also that they asked to forget it.`,
+      "Keep all unrelated facts untouched and keep the same language and style.",
+      'Return ONLY valid JSON: {"summary": "updated summary"}.',
+    ].join("\n");
+    const { summary } = await runBackgroundJson(
+      system,
+      `Forgotten:\n${listOf(forgotten)}\n\nCurrent ${what}:\n${text}`,
+      summarySchema,
+      { signal: this.shutdown.signal },
+    );
+    return summary;
   }
 
   private async forgetInEpisodes(userId: string, forgotten: ForgottenRow[]): Promise<void> {
@@ -743,7 +769,7 @@ export class MemoryJobsService implements OnApplicationBootstrap, BeforeApplicat
       return "There were no messages in the last 24 hours to summarise.";
     }
     const transcript = messages
-      .map((m) => `${m.role === "user" ? "User" : "Dolphin"}: ${saidIn(m).slice(0, LONGEST_SAID)}`)
+      .map((m) => `${speakerOf(m)}: ${saidIn(m).slice(0, LONGEST_SAID)}`)
       .join("\n");
     try {
       return await runBackgroundText(
@@ -852,8 +878,15 @@ function toEpisodeText({ id, content, data: { title, outcome } }: MemoryItem) {
   return { id, title, content, outcome };
 }
 
+function speakerOf({ role, callSeconds }: MessageRow): string {
+  if (callSeconds !== null) return "Voice call";
+  return role === "user" ? "User" : "Dolphin";
+}
+
 /** What someone said, and what Dolphin looked up or saved for it, because the model reads that too. */
 function readableText(row: MessageRow): string {
+  // The summary of a call may leave something out that is still in the words, from which the job for facts learns.
+  if (row.callSeconds !== null) return [row.text, transcriptOf(progressOf(row).steps)].filter(Boolean).join("\n");
   const looksUp = progressOf(row).steps.flatMap(({ content }) =>
     typeof content === "string"
       ? []
@@ -865,9 +898,7 @@ function readableText(row: MessageRow): string {
           return [];
         }),
   );
-  // Nothing sums up a call that has just ended.
-  const call = row.callSeconds !== null && !row.text ? JSON.stringify(row.steps) : "";
-  return [saidIn(row), describeFiles(filesOf(row)), call, ...looksUp].filter(Boolean).join("\n");
+  return [saidIn(row), describeFiles(filesOf(row)), ...looksUp].filter(Boolean).join("\n");
 }
 
 function isMemoryTool(name: string): boolean {

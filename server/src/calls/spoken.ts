@@ -80,7 +80,7 @@ export function toSpeech(text: string): string {
   return text
     .replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)/gu, "$1")
     .replace(/https?:\/\/\S+/gu, "")
-    .replace(/[[(<*_`]*\b(?:endCall|sendToChat|startWork|stopWork|searchWeb|readWebPages)\b[\])>*_`]*(?:\([^)]*\))?/gu, "")
+    .replace(/[[(<*_`]*\b(?:endCall|sendToChat|startWork|stopWork|searchWeb|readWebPages|search_memory|update_reminder)\b[\])>*_`]*(?:\([^)]*\))?/gu, "")
     .replace(/^\s*(?:#{1,6}|[-*•]|\d+[.)])\s+/gmu, "")
     .replace(/[*_`~|<>[\]{}]+/gu, " ")
     .replace(/\p{Extended_Pictographic}|\u{FE0F}|\u{200D}|[\u{1F3FB}-\u{1F3FF}]/gu, "")

@@ -170,6 +170,11 @@ export function toModelMessages(row: MessageRow): ModelMessage[] {
   ]);
 }
 
+/** Whether more may still come: to a reply, or to a call until there is a summary of it. */
+export function isOpen({ status, callSeconds, leaseExpiresAt }: MessageRow): boolean {
+  return status === "working" || (callSeconds !== null && leaseExpiresAt !== null);
+}
+
 /** What the user wrote, and only the names of what they sent with it. */
 export function wordsOf(row: MessageRow): string {
   const names = filesOf(row).map(({ name }) => name);

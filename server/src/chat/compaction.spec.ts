@@ -248,14 +248,22 @@ describe("compaction", { timeout: 90_000 }, () => {
     const ids = rows.map(({ id }) => id);
 
     await chat.db.orm.public.ChatMessage.where({ id: ids[0] }).updateAndCount({ hiddenFromAi: true });
-    assert.equal(await store.saveSummary(userId, null, next, ids), false);
+    assert.equal(await store.saveSummary(userId, null, next, rows), false);
     // It is not read for the next one either.
     assert.deepEqual((await store.unsummarized(userId)).rows.map(({ id }) => id), ids.slice(1));
 
     const before = { ...next, text: "- Allergic to peanuts\n- Lives in Pune" };
-    assert.equal(await store.saveSummary(userId, null, before, ids.slice(1)), true);
+    assert.equal(await store.saveSummary(userId, null, before, rows.slice(1)), true);
     await chat.db.orm.public.ChatSummary.where({ userId }).updateAndCount({ text: "- Lives in Pune" });
     assert.equal(await store.saveSummary(userId, before, { text: "late", upTo: 99 }, []), false);
     assert.equal((await saved())?.text, "- Lives in Pune");
+
+    // A call is not hidden. What was forgotten is taken out of it.
+    await chat.db.orm.public.ChatMessage.create({ id: randomUUID(), userId, role: "user", callSeconds: 60, text: "Lives in Pune. Has a cat." });
+    const latest = { text: "- Lives in Pune", upTo: before.upTo };
+    const read = await store.unsummarized(userId);
+    const written = { text: "- Lives in Pune\n- Has a cat", upTo: read.rows.at(-1)?.position ?? 0 };
+    await chat.db.orm.public.ChatMessage.where({ userId, callSeconds: 60 }).updateAndCount({ text: "Has a cat." });
+    assert.equal(await store.saveSummary(userId, latest, written, read.rows), false);
   });
 });

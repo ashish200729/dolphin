@@ -5,7 +5,8 @@ import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Temporal } from "temporal-polyfill";
 
 import { latestMessage, type LatestMessage, PAUSE_MS, stopReply } from "../chat/chat.store.ts";
-import { progressOf, toReply, wordsOf } from "../chat/chat-message.ts";
+import { transcriptOf } from "../calls/transcript.ts";
+import { isOpen, progressOf, toReply, wordsOf } from "../chat/chat-message.ts";
 import { PrismaService } from "../prisma.service.ts";
 import type { Models } from "../prisma/contract.d.ts";
 import { changeForUser } from "../prisma/user-lock.ts";
@@ -60,9 +61,9 @@ interface SavedMemory {
 }
 
 export interface Exchange {
-  /** Also those that got no answer, because the user went on writing. */
+  /** Also those that got no answer, because the user went on writing. Or a call, which has both sides in it. */
   userMessages: MessageRow[];
-  assistantMessage: MessageRow;
+  assistantMessage: MessageRow | null;
 }
 
 export interface DueReminder {
@@ -85,8 +86,9 @@ export interface EpisodeInput {
   extendEpisodeId?: string;
 }
 
-/** What someone said in a message of the chat, as the user reads it. Of files, only their names. */
+/** What someone said in a message of the chat, as the user reads it. Of files, only their names, and of a call its summary. */
 export function saidIn(row: MessageRow): string {
+  if (row.callSeconds !== null) return row.text || transcriptOf(progressOf(row).steps);
   return row.role === "assistant" ? toReply(row, progressOf(row)).text : wordsOf(row);
 }
 
@@ -202,11 +204,12 @@ async function timezoneOf(tx: Pick<Transaction, "orm">, userId: string): Promise
   return sanitizeTimezone(profile?.timezone);
 }
 
-/** These messages, and the question or the answer that belongs to each. */
+/** These messages, and the question or the answer that belongs to each. Calls are neither. */
 async function exchangesOf(tx: Transaction, userId: string, ids: string[]): Promise<string[]> {
-  const messages = () => tx.orm.public.ChatMessage.where({ userId });
-  const found = new Set(ids);
-  for (const { role, position } of ids.length > 0 ? await messages().where((m) => m.id.in(ids)).all() : []) {
+  const messages = () => tx.orm.public.ChatMessage.where({ userId }).where((m) => m.callSeconds.isNull());
+  const rows = ids.length > 0 ? await messages().where((m) => m.id.in(ids)).all() : [];
+  const found = new Set(rows.map(({ id }) => id));
+  for (const { role, position } of rows) {
     const other =
       role === "user"
         ? await messages().where((m) => m.position.gt(position)).orderBy((m) => m.position.asc()).first()
@@ -423,6 +426,19 @@ export class MemoryStore {
       .orderBy((r) => r.updatedAt.desc())
       .limit(100)
       .all();
+    return this.withMemories(userId, reminders);
+  }
+
+  /** What the user was told in the chat since then because its time had come. */
+  async remindedSince(userId: string, since: Date): Promise<MemoryItem[]> {
+    const reminders = await this.prisma.db.orm.public.Reminder.where({ userId })
+      .where((r) => r.lastRunAt.gt(since))
+      .orderBy((r) => r.lastRunAt.asc())
+      .all();
+    return this.withMemories(userId, reminders);
+  }
+
+  private async withMemories(userId: string, reminders: ReminderRow[]): Promise<MemoryItem[]> {
     if (reminders.length === 0) return [];
     const ids = reminders.map((r) => r.memoryId);
     const memories = await this.prisma.db.orm.public.Memory.where({ userId })
@@ -870,7 +886,7 @@ export class MemoryStore {
   /**
    * Permanently deletes memories and their older `replaces_id` version chains from Postgres, and marks
    * their `source_message_ids` as `hidden_from_ai = true`. What else says them (Pinecone, answers in the chat,
-   * its summary, episodes) is taken out by a job. `ForgottenMemory` keeps that job until it is done, so it
+   * its summary, calls, episodes) is taken out by a job. `ForgottenMemory` keeps that job until it is done, so it
    * survives a crash. An episode comes from many messages about other things too, so the job finds its own.
    */
   async forgetMemories(
@@ -929,6 +945,10 @@ export class MemoryStore {
     });
   }
 
+  async hasForgotten(userId: string): Promise<boolean> {
+    return (await this.prisma.db.orm.public.ForgottenMemory.first({ userId })) !== null;
+  }
+
   /** What is left to do for users who had something forgotten. */
   async usersWithForgotten(now = new Date()): Promise<string[]> {
     const rows = await this.prisma.db.orm.public.ForgottenMemory.where((f) => f.tryAt.lte(now))
@@ -940,16 +960,15 @@ export class MemoryStore {
 
   /**
    * Takes what one user had forgotten, for a while: another server, or this one after a crash, takes it again
-   * later, and waits longer each time. It waits for the reply that was asked to forget, which still says it.
+   * later, and waits longer each time. It waits for the reply or the call that was asked to forget, which still
+   * says it.
    */
   async takeForgotten(userId: string, now = new Date()): Promise<ForgottenRow[]> {
     return this.withUserLock(userId, async (tx) => {
       const rows = await tx.orm.public.ForgottenMemory.where({ userId }).where((f) => f.tryAt.lte(now)).all();
       const replyIds = rows.flatMap(({ replyId }) => (replyId ? [replyId] : []));
-      const open = await tx.orm.public.ChatMessage.where({ userId, status: "working" })
-        .where((m) => m.id.in(replyIds))
-        .all();
-      const openIds = new Set<string | null>(open.map(({ id }) => id));
+      const asked = await tx.orm.public.ChatMessage.where({ userId }).where((m) => m.id.in(replyIds)).all();
+      const openIds = new Set<string | null>(asked.filter(isOpen).map(({ id }) => id));
       const ready = rows.filter(({ replyId }) => !openIds.has(replyId));
       for (const { id, tries } of ready) {
         const tryAt = new Date(now.getTime() + Math.min(FORGET_AGAIN_MS * 2 ** tries, LONGEST_FORGET_AGAIN_MS));
@@ -959,10 +978,11 @@ export class MemoryStore {
     });
   }
 
+  /** Nothing went wrong, so the next time does not have to wait longer. */
   async forgetAgainSoon(userId: string, ids: string[]): Promise<void> {
     await this.prisma.db.orm.public.ForgottenMemory.where({ userId })
       .where((f) => f.id.in(ids))
-      .updateAll({ tryAt: new Date() });
+      .updateAll({ tryAt: new Date(), tries: 0 });
   }
 
   async deleteForgotten(userId: string, ids: string[]): Promise<void> {
@@ -981,11 +1001,17 @@ export class MemoryStore {
       .all();
   }
 
-  /** Changes what a reply looked up or saved. Not in one that is being written, which would undo it. */
+  /** Changes what a reply or a call looked up or saved. Not in one that is still open, which would undo it. */
   async saveSteps(userId: string, id: string, steps: MessageRow["steps"]): Promise<void> {
     await this.prisma.db.orm.public.ChatMessage.where({ id, userId })
       .where((m) => or(m.status.isNull(), m.status.neq("working")))
+      .where((m) => or(m.callSeconds.isNull(), m.leaseExpiresAt.isNull()))
       .updateAndCount({ steps });
+  }
+
+  /** Changes what is known of a call that is over, and lets go of what was said in it word for word. */
+  async rewriteCall(userId: string, id: string, text: string): Promise<void> {
+    await this.prisma.db.orm.public.ChatMessage.where({ id, userId }).updateAndCount({ text, steps: [] });
   }
 
   /** With the question or the answer that belongs to each, because one alone would be asked or done again. */
@@ -994,7 +1020,7 @@ export class MemoryStore {
       const [before, after] = [rows[index - 1], rows[index + 1]];
       const isHidden =
         ids.has(row.id) ||
-        (row.role === "user" && after?.role === "assistant" && ids.has(after.id)) ||
+        (row.role === "user" && row.callSeconds === null && after?.role === "assistant" && ids.has(after.id)) ||
         (row.role === "assistant" && before?.role === "user" && ids.has(before.id));
       return isHidden ? [row.id] : [];
     });
@@ -1166,15 +1192,20 @@ export class MemoryStore {
     });
   }
 
-  /** The oldest messages that have not been read for episodes yet, without those the user wants forgotten. */
+  /**
+   * The oldest messages that have not been read for episodes yet, without those the user wants forgotten. Only
+   * up to a call that is still open: there is no summary of it yet, and nobody would come back for it.
+   */
   async getMessagesForEpisodes(userId: string): Promise<Models.public_ChatMessage[]> {
     const progress = await this.prisma.db.orm.public.EpisodeProgress.first({ userId });
-    return this.prisma.db.orm.public.ChatMessage.where({ userId, hiddenFromAi: false })
+    const rows = await this.prisma.db.orm.public.ChatMessage.where({ userId, hiddenFromAi: false })
       .where((m) => or(m.status.isNull(), m.status.eq("finished"), m.status.eq("stopped")))
       .where((m) => m.position.gt(progress?.upTo ?? 0))
       .orderBy((m) => m.position.asc())
       .limit(MEMORY_LIMITS.episodeTriggerCount)
       .all();
+    const open = rows.findIndex(isOpen);
+    return open === -1 ? rows : rows.slice(0, open);
   }
 
   /**
@@ -1285,16 +1316,14 @@ export class MemoryStore {
   }
 
   /**
-   * A reply and what the user said since the one before it. Without what the user has had forgotten, and
-   * null when nothing is left.
+   * A reply and what the user said since the one before it, or a call. Without what the user has had
+   * forgotten, and null when nothing is left.
    */
   async getExchange(userId: string, replyId: string): Promise<Exchange | null> {
-    const assistantMessage = await this.prisma.db.orm.public.ChatMessage.first({
-      id: replyId,
-      userId,
-      role: "assistant",
-    });
+    const assistantMessage = await this.prisma.db.orm.public.ChatMessage.first({ id: replyId, userId });
     if (!assistantMessage || assistantMessage.hiddenFromAi) return null;
+    if (assistantMessage.callSeconds !== null) return { userMessages: [assistantMessage], assistantMessage: null };
+    if (assistantMessage.role !== "assistant") return null;
     const earlier = await this.prisma.db.orm.public.ChatMessage.where({ userId })
       .where((m) => m.position.lt(assistantMessage.position))
       .orderBy((m) => m.position.desc())

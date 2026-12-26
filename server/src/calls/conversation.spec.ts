@@ -17,7 +17,7 @@ const VOICE = { speaker: "shubh", isWoman: false, pace: 1 };
  * The voice and the ears of Sarvam, the model and the app, all played by the test. Dolphin begins with the
  * first of its replies, unless `said` is empty, because then it says hello.
  */
-function call({ replies = [] as AgentEvent[][], isBusy = false, said = [{ role: "user", content: "Hi" }], sound = SECOND }: { replies?: AgentEvent[][]; isBusy?: boolean; said?: ModelMessage[]; sound?: Buffer } = {}) {
+function call({ replies = [] as AgentEvent[][], isBusy = false, said = [{ role: "user", content: "Hi" }], sound = SECOND, toolMs = 0 }: { replies?: AgentEvent[][]; isBusy?: boolean; said?: ModelMessage[]; sound?: Buffer; toolMs?: number } = {}) {
   const log: string[] = [];
   const asked: ModelMessage[][] = [];
   const styles: SpeakingStyle[] = [];
@@ -66,7 +66,10 @@ function call({ replies = [] as AgentEvent[][], isBusy = false, said = [{ role: 
       think: async function* (history, style) {
         asked.push(history);
         styles.push(style);
-        yield* replies.shift() ?? answer("Okay.");
+        for (const event of replies.shift() ?? answer("Okay.")) {
+          yield event;
+          if (event.type === "tool-call" && toolMs > 0) await new Promise((resolve) => setTimeout(resolve, toolMs));
+        }
       },
       isBusy: () => isBusy,
       onChange: () => {},
@@ -247,6 +250,21 @@ describe("Conversation", () => {
     await pass(4_000);
     assert.equal(log.filter((line) => line.startsWith("says")).at(-1), "says It is sunny.");
     assert.equal(log.filter((line) => line.startsWith("says")).length, 2);
+  });
+
+  it("says something soon when a tool takes long and nothing was said yet, and not twice", async () => {
+    const search: AgentEvent = { type: "tool-call", callId: "1", tool: "search_memory", input: {} };
+    const quick = call({ replies: [[search, ...answer("In March.")]], toolMs: 400 });
+    quick.conversation.start();
+    await pass(3_000);
+    assert.deepEqual(quick.log.filter((line) => line.startsWith("says")), ["says In March."]);
+
+    const slow = call({ replies: [[search, ...answer("In March.")]], toolMs: 4_000 });
+    slow.conversation.start();
+    await pass(2_000);
+    assert.equal(slow.log.filter((line) => line.startsWith("says")).length, 1);
+    await pass(4_000);
+    assert.equal(slow.log.filter((line) => line.startsWith("says")).length, 2);
   });
 
   it("hangs up after its goodbye when the user asked for it", async () => {

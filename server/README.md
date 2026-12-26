@@ -155,11 +155,11 @@ after    [ your notes of the chat ]  [ the last few messages, word for word ]   
 
 ### Memory
 
-`src/memory` keeps what Dolphin should still know in future chats: facts, rules, episodes, and reminders or tasks. Pinned facts, rules, what is due within a day and reminders that wait for a topic are in the instructions of every reply. The model looks up the rest with `search_memory`.
+`src/memory` keeps what Dolphin should still know in future chats: facts, rules, episodes, and reminders or tasks. Pinned facts, rules, what is due within a day and reminders that wait for a topic are in the instructions of every reply, in the chat and on a call. The model looks up the rest with `search_memory`.
 
-- After each reply a job in the background saves new facts and rules. Another one reads the chat for episodes, 10 messages at a time, and `episode_progress` says how far it is. The summary of a long chat is not its concern, see above.
+- After each reply, and after each call, a job in the background saves new facts and rules. Another one reads the chat for episodes, 10 messages at a time, and `episode_progress` says how far it is. The summary of a long chat is not its concern, see above.
 - With `REDIS_URL` the jobs run in BullMQ. Without it they run in the server, and those that are not done when it stops are lost. Either way a job is tried 3 times.
-- `forget` deletes a memory only by its id. With a description it gives the closest ones, because a search always finds something. The messages it came from are hidden from the model at once, each with its question or answer. A job then finds what else says it: Pinecone, other messages, `chat_summaries` and episodes. `forgotten_memories` has it until all of that has worked, so a crash or a busy model only delays it.
+- `forget` deletes a memory only by its id. With a description it gives the closest ones, because a search always finds something. The messages it came from are hidden from the model at once, each with its question or answer. A job then finds what else says it: Pinecone, other messages, `chat_summaries`, calls and episodes. A call is about much else too, so only what is forgotten is taken out of its summary, and what was said word for word is deleted. The job waits for a call that goes on. `forgotten_memories` has it until all of that has worked, so a crash or a busy model only delays it.
 - What Dolphin said is in the `steps` of a reply, and its `text` is mostly empty. Read it with `saidIn`.
 - A reminder is posted and marked in one transaction, so it is neither lost nor sent twice. It waits while a reply is being written. Repeats follow the clock of the user (`repeat-rule.ts`). A task that needs approval asks when it is due, each time it repeats.
 - Every 30 seconds the server looks for what is due. **A host that sleeps, like Prisma Compute, does not do that.** There, have something outside call `POST /reminders/due` every minute, such as a cron job. It needs no login, does only what is due and gives nothing back.
@@ -167,12 +167,12 @@ after    [ your notes of the chat ]  [ the last few messages, word for word ]   
 - Pinecone finds facts, episodes and topic reminders by meaning. Postgres says with `needs_indexing` which of them it still has to get, and every 30 seconds the server sends those. So memories from before Pinecone was set up, and those that failed, get there by themselves. For a new index: `update memories set needs_indexing = true`.
 - Finding a topic reminder does not make it done, because a search finds the closest memories however far off they are. Dolphin marks it with `update_reminder` when it tells the user.
 - To check what is remembered after a reply, and when topic reminders come up: `npm run eval:memory`.
-- Only Dolphin itself has the four memory tools, and only in the chat. Voice calls, helpers and the writer of longer work get neither the tools nor the memories. A call does not see forgotten messages either.
+- Only Dolphin itself has the four memory tools, in the chat and on calls. Helpers and the writer of longer work get neither the tools nor the memories.
 - The jobs count towards `LLM_REQUESTS_PER_MINUTE`, and let replies go first.
 
 ## Voice calls
 
-The app opens a WebSocket to `/calls` and streams the microphone. Dolphin greets the user, listens, answers, and can be cut off at any moment. It has the tools of the chat, and two more: `sendToChat` and `endCall`.
+The app opens a WebSocket to `/calls` and streams the microphone. Dolphin greets the user, listens, answers, and can be cut off at any moment. It has the memory and the tools of the chat, and two more: `sendToChat` and `endCall`.
 
 ```
 app ── 16 kHz ──> CallGateway ──> Conversation ──> Sarvam: saaras:v4 hears
@@ -191,7 +191,8 @@ app ── 16 kHz ──> CallGateway ──> Conversation ──> Sarvam: saara
 - **The user can type while they talk.** Typed messages are answered in the chat as always, and that reply reads what was said so far. The call reads what was typed (`toChatNote`), and comes into the chat only when no reply is being written.
 - **Dolphin speaks English until the user does not.** `languageToSpeak` looks at the last words of the user, and at what they asked for ("talk to me in Hindi"), and the model is told which language to use. When they go from Hindi to English, that is said again right after their last words (`askForEnglish`), or it goes on in Hindi. It is not there otherwise, because with it more tool calls go wrong.
 - **The user chooses the voice** (`voices.ts`, Ishita at first) and its pace, and can change both during the call. The model knows if it speaks as a man or a woman, because Hindi verbs show it.
-- **Dolphin talks as a friend would.** `CALLER` in `instructions.ts` says how. Two things the model does anyway are caught in code: sentences of a helpdesk ("What else can I do for you?") are not spoken, and a reply that only promises to do something is asked once to do it (`promise.ts`).
+- **Dolphin talks as a friend would.** `CALLER` in `instructions.ts` says how. Two things the model does anyway are caught in code: sentences of a helpdesk ("What else can I do for you?") are not spoken, and a reply that only promises to do something, or says it is done when it is not, is asked once to do it (`promise.ts`).
+- **A call has the same memory as the chat.** It is read again before each answer, so what is saved, moved or forgotten in the call counts at once. A reminder that comes during the call is said aloud as well as written into the chat. Once the summary is there, `onReplyFinished` has the jobs learn from what was said, as after a reply.
 - Longer work goes on after the call. When it is done during the call, Dolphin says so as soon as nobody speaks.
 
 | What could go wrong | What happens |
@@ -205,7 +206,7 @@ app ── 16 kHz ──> CallGateway ──> Conversation ──> Sarvam: saara
 - `CALL_MINUTES_PER_DAY` limits what one user can cost. One call lasts at most an hour.
 - Sound is never stored or logged. By default Sarvam may use what it gets to train its models, and keeps it for 30 days. **Turn that off in the account.**
 - Each answer crosses to Sarvam in India three times, so the server should be close to it. `us-east-1` adds more than half a second to each.
-- After a change to the instructions: `npm run eval:talk` has the real model answer what people say on calls, and counts wrong languages, long answers, helpdesk talk, and things it said it did but did not.
+- After a change to the instructions: `npm run eval:talk` has the real model answer what people say on calls, and counts wrong languages, long answers, helpdesk talk, and things it said it did but did not. `npm run eval:memory -- 3 call:` checks what is really saved and forgotten on a call.
 - To check it: `npm run eval:call` calls with a real voice, see `.agents/skills/verify-dolphin/features/voice-calls.md`.
 
 ## Longer work

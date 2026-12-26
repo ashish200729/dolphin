@@ -132,7 +132,7 @@ export async function* runAgent({
 
         if (step.toolCalls.length === 0) {
           // Without thinking, Sarvam now and then says that it does something and leaves it at that.
-          if (input.line && !isReminded && isOnlyPromised(progress.steps)) {
+          if (input.line && !isReminded && !isTold(history) && isOnlyPromised(progress.steps)) {
             isReminded = true;
             progress = { ...progress, steps: [...progress.steps, { role: "user", content: DO_IT_NOW }] };
             continue;
@@ -215,6 +215,12 @@ function whatHasStarted(history: ModelMessage[], steps: ModelMessage[]): ModelMe
   return { role: "user", content: lines.join("\n\n") };
 }
 
+/** On a call, whether we told Dolphin that something has happened, and nobody asked it to do anything. */
+function isTold(history: ModelMessage[]): boolean {
+  const last = history.at(-1)?.content;
+  return typeof last === "string" && last.startsWith("[");
+}
+
 /** It then has to answer with what it has. */
 function isStuck(steps: ModelMessage[]): boolean {
   const calls = toolCallsIn(steps);
@@ -234,7 +240,7 @@ function toolCallsIn(steps: ModelMessage[]): string[] {
   });
 }
 
-/** Only Dolphin itself may change anything. A helper reads web pages, so it must not get to the user's memory. */
+/** Only Dolphin itself may change anything, in the chat or on a call. A helper reads web pages, so it must not get to the user's memory. */
 function toolsFor(
   role: PromptRole,
   {
@@ -246,9 +252,13 @@ function toolsFor(
 ): ToolName[] {
   if (ROLES_WITHOUT_TOOLS.includes(role)) return [];
   if (mustAnswer) return ["getCurrentTime"];
-  if (role === "caller") return [...READING_TOOLS, ...(hasDesk ? WORK_TOOLS : []), ...(hasLine ? LINE_TOOLS : [])];
-  if (role !== "dolphin") return READING_TOOLS;
-  return [...READING_TOOLS, ...(hasDesk ? WORK_TOOLS : []), ...(hasMemory ? MEMORY_TOOLS : [])];
+  if (role !== "dolphin" && role !== "caller") return READING_TOOLS;
+  return [
+    ...READING_TOOLS,
+    ...(hasDesk ? WORK_TOOLS : []),
+    ...(hasMemory ? MEMORY_TOOLS : []),
+    ...(hasLine ? LINE_TOOLS : []),
+  ];
 }
 
 interface StepInput

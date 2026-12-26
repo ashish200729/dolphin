@@ -800,6 +800,35 @@ describe("runAgent", { timeout: 10_000 }, () => {
       assert.deepEqual(toolsOf(0)?.slice(3), ["remember", "search_memory", "forget", "update_reminder"]);
     });
 
+    it("has it on a call too, and says that it has none without one", async () => {
+      replies = [replyWithText(["Hey."]), replyWithText(["Hey."])];
+      const line = { sendToChat: async () => {}, endCall: () => {} };
+
+      await collect(runAgent({ role: "caller", history: question, line, ...memory }));
+      await collect(runAgent({ role: "caller", history: question, line }));
+
+      const [knows, knowsNothing] = requests.map(({ body }) => body.messages[0]?.content ?? "");
+      assert.match(knows ?? "", /on the phone[\s\S]*Never call me sir/);
+      assert.doesNotMatch(knows ?? "", /cannot[^.]*set reminders/);
+      assert.deepEqual(toolsOf(0)?.slice(3), ["sendToChat", "endCall", "remember", "search_memory", "forget", "update_reminder"]);
+      assert.match(knowsNothing ?? "", /cannot[^.]*set reminders/);
+      assert.deepEqual(toolsOf(1)?.slice(3), ["sendToChat", "endCall"]);
+    });
+
+    it("is asked to keep its word on a call, but not when we told it of something", async () => {
+      const promise = "It's in your chat, and I'll remember that.";
+      replies = [replyWithText([promise]), replyWithToolCall("remember", JSON.stringify({ type: "semantic", content: "Likes tea" })), replyWithText(["Okay."]), replyWithText([promise])];
+      const line = { sendToChat: async () => {}, endCall: () => {} };
+      saved.length = 0;
+
+      await collect(runAgent({ role: "caller", history: question, line, ...memory }));
+      assert.deepEqual(saved, ["Likes tea"]);
+      assert.equal(requests.length, 3);
+
+      await collect(runAgent({ role: "caller", history: [{ role: "user", content: "[It is time to drink water.]" }], line, ...memory }));
+      assert.equal(requests.length, 4);
+    });
+
     it("keeps it from helpers and writers, and is not offered without one", async () => {
       replies = [1, 2, 3].map(() => replyWithText(["Done."]));
 

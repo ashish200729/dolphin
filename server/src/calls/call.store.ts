@@ -57,12 +57,13 @@ export class CallStore {
     return calls.reduce((sum, { callSeconds }) => sum + (callSeconds ?? 0), 0);
   }
 
-  /** The end of the chat, which the user may speak of. */
-  async chatBefore(userId: string, limit: number): Promise<{ summary: ChatSummary | null; rows: MessageRow[] }> {
+  /** The end of the chat before the call, which the user may speak of. */
+  async chatBefore(userId: string, before: Date, limit: number): Promise<{ summary: ChatSummary | null; rows: MessageRow[] }> {
     const { ChatMessage, ChatSummary } = this.prisma.db.orm.public;
     const summary = await ChatSummary.first({ userId });
     const rows = await ChatMessage.where({ userId, hiddenFromAi: false })
       .where((m) => m.position.gt(summary?.upTo ?? 0))
+      .where((m) => m.createdAt.lte(before))
       .orderBy((m) => m.position.desc())
       .limit(limit)
       .all();
@@ -126,12 +127,15 @@ export class CallStore {
     });
   }
 
-  /** Without a summary, Dolphin reads all that was said. */
-  async saveSummary(id: string, text: string): Promise<void> {
-    await this.prisma.db.orm.public.ChatMessage.where({ id }).updateAndCount({
-      text: toStorable(text),
-      leaseExpiresAt: null,
-    });
+  /**
+   * Without a summary, Dolphin reads all that was said. False when there is one already: another try was faster,
+   * and something may have been taken out of it since that the user wants forgotten.
+   */
+  async saveSummary(id: string, text: string): Promise<boolean> {
+    const saved = await this.prisma.db.orm.public.ChatMessage.where({ id })
+      .where((m) => m.leaseExpiresAt.isNotNull())
+      .updateAndCount({ text: toStorable(text), leaseExpiresAt: null });
+    return saved > 0;
   }
 
   /** Calls whose app never came back, or whose summary was not written. They are over now. */

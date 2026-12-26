@@ -25,6 +25,10 @@ let requests: Request[];
 let says: Respond[];
 /** What it writes in the chat, when that matters. */
 let typed: Respond | undefined;
+/** What a job finds in a call that is over. */
+let learned: object;
+/** What the jobs were asked. */
+let studied: string[];
 
 const isAbout = (request: Request, words: string) => request.messages[0]?.content.includes(words) ?? false;
 const inTheCall = () => requests.filter((request) => isAbout(request, "on the phone with a friend"));
@@ -96,6 +100,9 @@ describe("Voice calls", { timeout: 60_000 }, () => {
       if (isAbout(request, "what was said in a voice call")) return replyWithText(["You talked about tea."])(response);
       if (isAbout(request, "on the phone with a friend")) return (says.shift() ?? replyWithText(["Okay."]))(response);
       return (typed ?? replyWithText(["Found it."]))(response);
+    }, (body) => {
+      studied.push(body);
+      return learned;
     });
     server = await chat.startServer();
   });
@@ -112,6 +119,8 @@ describe("Voice calls", { timeout: 60_000 }, () => {
     speech.spoken.length = 0;
     says = [];
     typed = undefined;
+    learned = {};
+    studied = [];
     delete process.env.CALL_MINUTES_PER_DAY;
   });
 
@@ -174,7 +183,90 @@ describe("Voice calls", { timeout: 60_000 }, () => {
     const [asked] = await eventually(() => (inTheCall().length > 0 ? inTheCall() : null), "the answer");
     assert.match(JSON.stringify(asked), /Momo/);
     assert.doesNotMatch(JSON.stringify(asked), /4417/);
+
+    // It can be forgotten while they talk, too.
+    await line.listens();
+    await ChatMessage.where({ userId, text: "My cat is Momo." }).updateAndCount({ hiddenFromAi: true });
+    speech.hear("And now?");
+    const again = await eventually(() => inTheCall()[1], "the next answer");
+    assert.doesNotMatch(JSON.stringify(again), /Momo/);
     await line.end();
+  });
+
+  it("remembers the user as the chat does, and what is saved in a call at once", async () => {
+    const { Memory, Reminder } = chat.db.orm.public;
+    const known = { userId, importance: 4, pinned: true, sourceMessageIds: [], needsIndexing: false };
+    await Memory.create({ ...known, id: randomUUID(), type: "semantic", content: "I am vegetarian", data: { key: "diet" } });
+    await Memory.create({ ...known, id: randomUUID(), type: "procedural", content: "Never call me sir", data: { trigger: "always" } });
+    const remind = (content: string, dueAt: string): [string, unknown] => ["remember", { type: "prospective", kind: "remind", triggerType: "time", content, dueAt }];
+    says.push(
+      replyWithToolCalls([remind("Call mom", "2030-01-01T18:00:00+05:30")]),
+      replyWithText(["Done, six it is."]),
+      replyWithToolCalls([remind("Water the plants", "2030-01-02T09:00:00+05:30")]),
+      replyWithText(["Got it."]),
+      replyWithToolCalls([["search_memory", { query: "vegetarian" }]]),
+      replyWithText(["You eat no meat."]),
+    );
+    const line = await phone();
+    await line.listens();
+    speech.hear("Remind me to call mom.");
+    await eventually(() => speech.spoken.includes("Done, six it is."), "the answer");
+    assert.match(inTheCall()[0]?.messages[0]?.content ?? "", /Never call me sir[\s\S]*I am vegetarian/);
+    await line.listens();
+    speech.hear("And to water the plants.");
+    await eventually(() => speech.spoken.includes("Got it."), "the second answer");
+    await line.listens();
+
+    // The second one is not taken for the first in other words, though both come from the same call.
+    const reminders = await Reminder.where({ userId, status: "pending" }).orderBy((r) => r.dueAt.asc()).all();
+    assert.deepEqual(reminders.map(({ dueAt }) => dueAt?.toISOString()), ["2030-01-01T12:30:00.000Z", "2030-01-02T03:30:00.000Z"]);
+    speech.hear("What do I eat?");
+    await eventually(() => speech.spoken.includes("You eat no meat."), "what it found");
+    assert.match(String(inTheCall().at(-1)?.messages.at(-1)?.content), /I am vegetarian/);
+    await line.end();
+    await whenOver(line.callId);
+  });
+
+  it("says a reminder on the line that comes during the call, once", async () => {
+    const { Memory, Reminder } = chat.db.orm.public;
+    const line = await phone();
+    await line.listens();
+    speech.hear("I like tea.");
+    await eventually(() => inTheCall().length === 1, "the answer");
+    await line.listens();
+    const id = randomUUID();
+    await Memory.create({ id, userId, type: "prospective", content: "Drink water", data: {}, sourceMessageIds: [] });
+    await Reminder.create({ memoryId: id, userId, kind: "remind", triggerType: "time", dueAt: new Date(Date.now() - 1_000), status: "pending" });
+    says.push(replyWithText(["Time to drink some water!"]));
+    // It reads the settings when it is loaded, as everything of the server does.
+    const { MemoryJobsService } = await import("../memory/memory-jobs.service.ts");
+    await server.app.get(MemoryJobsService).processDueReminders();
+
+    await eventually(() => speech.spoken.includes("Time to drink some water!"), "the reminder");
+    assert.match(String(inTheCall().at(-1)?.messages.at(-1)?.content), /due now: "Drink water"/);
+    assert.ok(line.heard.some(({ type }) => type === "chat"));
+    assert.ok((await messages()).some(({ text }) => text === "Reminder: Drink water"));
+    await delay(3_500);
+    assert.equal(inTheCall().length, 2);
+    await line.end();
+    await whenOver(line.callId);
+  });
+
+  it("learns from what was said once the call is over", async () => {
+    learned = { semantic: [{ action: "add", key: "city", category: "fact", value: "Pune", content: "I live in Pune" }] };
+    const line = await phone();
+    await line.listens();
+    speech.hear("I moved to Pune.");
+    await eventually(() => inTheCall().length === 1, "the answer");
+    await line.listens();
+    assert.equal(studied.length, 0);
+    await line.end();
+    const [saved] = await eventually(async () => {
+      const rows = await chat.db.orm.public.Memory.where({ userId }).all();
+      return rows.length > 0 && rows;
+    }, "what was learned");
+    assert.deepEqual([saved?.content, saved?.sourceMessageIds], ["I live in Pune", [line.callId]]);
+    assert.match(studied.join(), /User: I moved to Pune\.\\nDolphin: Okay\./);
   });
 
   it("leaves nothing behind when the user said nothing", async () => {
@@ -349,6 +441,16 @@ describe("Voice calls", { timeout: 60_000 }, () => {
     const other = await chat.startServer();
     assert.equal((await whenOver(id)).notes, "");
     await other.app.close();
+  });
+
+  it("keeps the first summary of a call, because something may have been forgotten since", async () => {
+    const { CallStore } = await import("./call.store.ts");
+    const store = server.app.get(CallStore);
+    const id = randomUUID();
+    await chat.db.orm.public.ChatMessage.create({ id, userId, role: "user", callSeconds: 9, leaseExpiresAt: new Date(Date.now() + 60_000) });
+    assert.equal(await store.saveSummary(id, "You talked about tea."), true);
+    assert.equal(await store.saveSummary(id, "You talked about tea, and that they live in Pune."), false);
+    assert.equal((await whenOver(id)).notes, "You talked about tea.");
   });
 
   it("stays up when someone knocks on another path and runs", async () => {

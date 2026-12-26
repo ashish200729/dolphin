@@ -18,10 +18,12 @@ import { ChatStore } from "../chat/chat.store.ts";
 import { saveEnd } from "../chat/run-lease.ts";
 import { JobService } from "../jobs/job.service.ts";
 import { lastTextOf } from "../jobs/reports.ts";
+import { MemoryService } from "../memory/memory.service.ts";
+import type { MemoryItem } from "../memory/memory.types.ts";
 import { EARLIER_MESSAGES, toCallContext, toChatNote } from "./call-context.ts";
 import { type CallKey, CallStore, type Saved } from "./call.store.ts";
 import { Conversation, type EndReason, type Phone } from "./conversation.ts";
-import { transcriptOf } from "./transcript.ts";
+import { isWordsOfUser, transcriptOf } from "./transcript.ts";
 import { canSpeak, openEars, openMouth } from "./sarvam.ts";
 import type { Voice } from "./voices.ts";
 
@@ -58,7 +60,7 @@ export interface Caller extends Phone {
 interface LiveCall extends CallKey {
   readonly conversation: Conversation;
   readonly startedAt: Date;
-  /** Longer work that is done after this has not been brought up yet. */
+  /** Longer work that is done after this, and reminders that come after it, have not been brought up yet. */
   readonly newsSince: Date;
   readonly mostSeconds: number;
   /** From before this server had it. */
@@ -70,7 +72,7 @@ interface LiveCall extends CallKey {
   isWarned: boolean;
   /** How many jobs this call has started, for `JobService.deskFor`. */
   jobs: number;
-  /** Messages in the chat that came from this call, or that it has brought up. */
+  /** Messages in the chat that came from this call or that it has brought up, and reminders that it has. */
   known: Set<string>;
   /** Since when the user can type in the chat while they talk. */
   readonly calledAt: Date;
@@ -94,6 +96,7 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
     @Inject(CallStore) private readonly store: CallStore,
     @Inject(ChatStore) private readonly chat: ChatStore,
     @Inject(JobService) private readonly jobs: JobService,
+    @Inject(MemoryService) private readonly memory: MemoryService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -133,11 +136,7 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
     }
 
     const key = { userId, id, runId: randomUUID() };
-    const [row, used, before] = await Promise.all([
-      this.store.takeOver(key),
-      this.secondsToday(userId),
-      this.store.chatBefore(userId, EARLIER_MESSAGES),
-    ]);
+    const [row, used] = await Promise.all([this.store.takeOver(key), this.secondsToday(userId)]);
     if (!row && (await this.store.exists(userId, id))) return "over";
     const secondsBefore = row?.callSeconds ?? 0;
     const daily = minutesSchema.parse(process.env.CALL_MINUTES_PER_DAY) * 60;
@@ -146,8 +145,7 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
     // Another connection of the same user was faster.
     if (this.calls.has(userId)) return "unavailable";
 
-    const context = toCallContext(before.summary, before.rows.filter((other) => other.id !== id));
-    const call = this.open(key, caller, context, { row, voice, secondsBefore, mostSeconds });
+    const call = this.open(key, caller, { row, voice, secondsBefore, mostSeconds });
     this.calls.set(userId, call);
     call.conversation.start();
     this.logger.log(`Call ${id} ${row ? "goes on" : "starts"}`);
@@ -199,7 +197,6 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
   private open(
     key: CallKey,
     caller: Caller,
-    context: ModelMessage[],
     { row, voice, secondsBefore, mostSeconds }: { row: MessageRow | null; voice: Voice; secondsBefore: number; mostSeconds: number },
   ): LiveCall {
     let release = () => {};
@@ -218,7 +215,7 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
         phone,
         openEars,
         openMouth,
-        think: (said, style, signal) => this.think(call, context, said, style, signal),
+        think: (said, style, signal) => this.think(call, said, style, signal),
         isBusy: () => call.isBusy,
         onChange: () => void this.save(call).catch((error: unknown) => this.warn(call, error)),
         onOver: (reason) => void this.end(call, reason),
@@ -250,11 +247,21 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
     return call;
   }
 
-  private async *think(call: LiveCall, context: ModelMessage[], said: ModelMessage[], style: SpeakingStyle, signal: AbortSignal) {
+  private async *think(call: LiveCall, said: ModelMessage[], style: SpeakingStyle, signal: AbortSignal) {
     const { userId } = call;
-    // A call goes on without it.
-    const typed = await this.store.chatSince(userId, call.id, call.calledAt).catch(() => []);
+    // All of it anew each time, because something may have been saved or forgotten since. A call goes on without it.
+    const [before, typed, memory] = await Promise.all([
+      this.store.chatBefore(userId, call.calledAt, EARLIER_MESSAGES).catch(() => ({ summary: null, rows: [] })),
+      this.store.chatSince(userId, call.id, call.calledAt).catch(() => []),
+      // It leaves out when it was said, which is now.
+      this.memory.prepareReplyContext(userId, {
+        currentUserMessageId: call.id,
+        replyId: call.id,
+        previousUserMessage: said.filter(isWordsOfUser).map(({ content }) => String(content)).at(-2),
+      }),
+    ]);
     const note = toChatNote(typed, call.known);
+    const context = toCallContext(before.summary, before.rows.filter(({ id }) => id !== call.id));
     const history = [...context, ...(note ? [note] : []), ...said];
     let jobsBeforeStep = call.jobs;
     const events = runAgent({
@@ -262,6 +269,7 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
       history,
       style,
       userId,
+      ...memory,
       signal,
       limits: LIMITS,
       desk: () => {
@@ -345,6 +353,7 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
         return;
       }
       await this.bringNews(call);
+      await this.bringReminders(call);
     } catch (error) {
       this.warn(call, error);
     }
@@ -369,6 +378,17 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
       });
     }
     call.isBusy = open.length > 0;
+  }
+
+  /** Says a reminder aloud that has just come into the chat, because the user is on the line and may not see it. */
+  private async bringReminders(call: LiveCall): Promise<void> {
+    for (const item of await this.memory.remindedSince(call.userId, call.newsSince)) {
+      const time = `${item.id} ${item.reminder?.lastRunAt}`;
+      if (call.known.has(time)) continue;
+      call.known.add(time);
+      call.caller?.onChatChange();
+      call.conversation.tell({ event: describeReminder(item) });
+    }
   }
 
   /** A call in which the user said nothing leaves no trace. */
@@ -425,7 +445,8 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
       if (event.type === "cancelled") return;
       if (event.type === "failed") throw new Error(event.failure.message);
     }
-    await this.store.saveSummary(row.id, lastTextOf(progress).trim());
+    const isSaved = await this.store.saveSummary(row.id, lastTextOf(progress).trim());
+    if (isSaved) this.memory.onReplyFinished(row.userId, row.id);
   }
 
   private async recover(): Promise<void> {
@@ -446,6 +467,15 @@ export class CallService implements OnApplicationBootstrap, BeforeApplicationShu
 
 function hasWords({ conversation }: LiveCall): boolean {
   return transcriptOf(conversation.said).includes("User: ");
+}
+
+function describeReminder({ id, content, reminder }: MemoryItem): string {
+  if (reminder?.kind === "task" && reminder.status !== "waiting_approval") {
+    return `[It was time for something that they wanted done: "${content}". What there is to say about it is in their chat now. Tell them so in one short sentence, and nothing else.]`;
+  }
+  return reminder?.status === "waiting_approval"
+    ? `[Something that they planned is due now, and needs their yes first: "${content}". Its id is ${id}. Ask them for it in one short sentence, and use update_reminder to approve or cancel it when they have answered.]`
+    : `[Something that they wanted to be reminded of is due now: "${content}". It is in their chat too. Tell them in one short sentence, and nothing else.]`;
 }
 
 function countJobs(messages: ModelMessage[]): number {
