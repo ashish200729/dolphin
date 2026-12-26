@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'aeb41dafa59a03c77859d42ccd83616b6df3cb5cc2fbfa4ae01ff6b611d981f0'>;
+  StorageHashBase<'8ad6bdd6f2f605662870e415936c5adefb9fe6087e49777001fb6a4289526d4f'>;
 export type ExecutionHash =
   ExecutionHashBase<'e4deaa98a5b54514f9bad0e95091a82494779d329dc0d3d13cb38dcb961e97d2'>;
 export type ProfileHash =
@@ -458,6 +458,16 @@ export namespace Models {
     userId: FieldOutputTypes['public']['EpisodeProgress']['userId'];
     readonly [RelationKeys]?: never;
   };
+  export type public_ForgottenMemory = {
+    content: FieldOutputTypes['public']['ForgottenMemory']['content'];
+    createdAt: FieldOutputTypes['public']['ForgottenMemory']['createdAt'];
+    id: FieldOutputTypes['public']['ForgottenMemory']['id'];
+    replyId: FieldOutputTypes['public']['ForgottenMemory']['replyId'];
+    tries: FieldOutputTypes['public']['ForgottenMemory']['tries'];
+    tryAt: FieldOutputTypes['public']['ForgottenMemory']['tryAt'];
+    userId: FieldOutputTypes['public']['ForgottenMemory']['userId'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_Job = {
     createdAt: FieldOutputTypes['public']['Job']['createdAt'];
     id: FieldOutputTypes['public']['Job']['id'];
@@ -477,6 +487,7 @@ export namespace Models {
     expiresAt: FieldOutputTypes['public']['Memory']['expiresAt'];
     id: FieldOutputTypes['public']['Memory']['id'];
     importance: FieldOutputTypes['public']['Memory']['importance'];
+    needsIndexing: FieldOutputTypes['public']['Memory']['needsIndexing'];
     pinned: FieldOutputTypes['public']['Memory']['pinned'];
     replacesId: FieldOutputTypes['public']['Memory']['replacesId'];
     sourceMessageIds: FieldOutputTypes['public']['Memory']['sourceMessageIds'];
@@ -544,6 +555,7 @@ export declare const models: {
     ChatMessage: Models.public_ChatMessage;
     ChatSummary: Models.public_ChatSummary;
     EpisodeProgress: Models.public_EpisodeProgress;
+    ForgottenMemory: Models.public_ForgottenMemory;
     Job: Models.public_Job;
     Memory: Models.public_Memory;
     PushToken: Models.public_PushToken;
@@ -774,6 +786,77 @@ type ContractBase = Omit<
               indexes: readonly [];
               foreignKeys: readonly [];
             };
+            readonly forgotten_memories: {
+              columns: {
+                readonly content: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly reply_id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly tries: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly try_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'forgotten_memories_try_at_idx_75a6592e';
+                  readonly prefix: 'forgotten_memories_try_at_idx';
+                  readonly columns: readonly ['try_at'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'forgotten_memories_user_id_idx_6c952402';
+                  readonly prefix: 'forgotten_memories_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly jobs: {
               columns: {
                 readonly created_at: {
@@ -900,6 +983,16 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly needs_indexing: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
                 readonly pinned: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
@@ -955,6 +1048,13 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
               indexes: readonly [
+                {
+                  readonly name: 'memories_to_index_5475acb9';
+                  readonly prefix: 'memories_to_index';
+                  readonly columns: readonly ['id'];
+                  readonly where: '(needs_indexing)';
+                  readonly unique: false;
+                },
                 {
                   readonly name: 'memories_user_id_pinned_status_idx_ea24cf5f';
                   readonly prefix: 'memories_user_id_pinned_status_idx';
@@ -1401,6 +1501,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'EpisodeProgress';
     };
+    readonly forgotten_memories: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ForgottenMemory';
+    };
     readonly jobs: { readonly namespace: 'public' & NamespaceId; readonly model: 'Job' };
     readonly memories: { readonly namespace: 'public' & NamespaceId; readonly model: 'Memory' };
     readonly push_tokens: {
@@ -1590,6 +1694,60 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ForgottenMemory: {
+            readonly fields: {
+              readonly content: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly replyId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly tries: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly tryAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'forgotten_memories';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly content: { readonly column: 'content' };
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly id: { readonly column: 'id' };
+                readonly replyId: { readonly column: 'reply_id' };
+                readonly tries: { readonly column: 'tries' };
+                readonly tryAt: { readonly column: 'try_at' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
           readonly Job: {
             readonly fields: {
               readonly createdAt: {
@@ -1695,6 +1853,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly needsIndexing: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly pinned: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
@@ -1740,6 +1902,7 @@ type ContractBase = Omit<
                 readonly expiresAt: { readonly column: 'expires_at' };
                 readonly id: { readonly column: 'id' };
                 readonly importance: { readonly column: 'importance' };
+                readonly needsIndexing: { readonly column: 'needs_indexing' };
                 readonly pinned: { readonly column: 'pinned' };
                 readonly replacesId: { readonly column: 'replaces_id' };
                 readonly sourceMessageIds: { readonly column: 'source_message_ids' };

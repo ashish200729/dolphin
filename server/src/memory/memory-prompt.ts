@@ -10,36 +10,46 @@ import {
  * 1. Pinned semantic facts (user profile & basic details, up to 20)
  * 2. All active procedural rules (up to 30)
  * 3. Prospective reminders/tasks due in the next 24 hours (or overdue pending/waiting)
+ * 4. Reminders that wait for a topic (up to 20). Left to a search, one in four never came up.
  *
- * Unpinned semantic facts, episodic memories, and topic reminders are NOT pre-injected;
+ * Unpinned semantic facts and episodic memories are NOT pre-injected;
  * the model calls `search_memory` whenever it needs them. The summary of a long chat is not here either:
  * it comes with the chat itself (`toHistory`).
  */
 export function buildMemoryPromptSection(memory: AlwaysLoadedMemory, now = new Date()): string {
   const parts: string[] = [];
-  let memoryTokens = 0;
-
-  const appendIfFits = (section: string): boolean => {
-    const tokens = estimateTextTokens(section);
-    if (memoryTokens + tokens > MEMORY_LIMITS.loadedTokens && parts.length > 0) return false;
-    parts.push(section);
-    memoryTokens += tokens;
-    return true;
+  let left = MEMORY_LIMITS.loadedTokens;
+  /** Adds as many lines as there is room for. False when that is not all. */
+  const add = (title: string, lines: string[]): boolean => {
+    const fitting: string[] = [];
+    for (const line of lines) {
+      const tokens = estimateTextTokens(line);
+      if (tokens > left) break;
+      left -= tokens;
+      fitting.push(line);
+    }
+    if (fitting.length > 0) parts.push(`${title}\n${fitting.join("\n")}`);
+    return fitting.length === lines.length;
   };
 
-  if (memory.pinnedSemantic.length > 0) {
-    const lines = memory.pinnedSemantic.map(formatSemantic);
-    appendIfFits(`User profile & pinned facts:\n${lines.join("\n")}`);
-  }
-
+  // All of them, whatever room they take, because a rule that is not here is not followed.
   if (memory.procedural.length > 0) {
-    const lines = memory.procedural.map(formatProcedural);
-    appendIfFits(`User rules (always follow these):\n${lines.join("\n")}`);
+    parts.push(`User rules (always follow these):\n${memory.procedural.map(formatProcedural).join("\n")}`);
   }
-
-  if (memory.upcomingReminders.length > 0) {
-    const lines = memory.upcomingReminders.map((item) => formatReminder(item, memory.timezone, now));
-    appendIfFits(`Reminders & tasks due in the next 24 hours:\n${lines.join("\n")}`);
+  add(
+    "Reminders & tasks due in the next 24 hours:",
+    memory.upcomingReminders.map((item) => formatReminder(item, memory.timezone, now)),
+  );
+  add("User profile & pinned facts:", memory.pinnedSemantic.map(formatSemantic));
+  const areAllShown = add(
+    "Reminders that wait for a topic. When the user's message is about the topic of one, even if they ask something else about it, first call `update_reminder` with its id and the action complete, and then remind them in the same reply. Otherwise do not mention it.",
+    // Those from before the topic was kept apart have it in their text.
+    memory.topicReminders.map(({ id, content, data }) =>
+      typeof data.trigger === "string" ? `- [${id}] (topic: ${data.trigger}) ${content}` : `- [${id}] ${content}`,
+    ),
+  );
+  if (!areAllShown || memory.topicReminders.length === MEMORY_LIMITS.topicReminders) {
+    parts.push("There are more reminders that wait for a topic. When a new topic comes up, call `search_memory` for it with the type prospective.");
   }
 
   if (parts.length === 0) return "";

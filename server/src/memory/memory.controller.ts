@@ -17,6 +17,7 @@ import { z } from "zod";
 
 import { CurrentUser, type AuthenticatedUser } from "../auth/decorators/current-user.decorator.ts";
 import { SupabaseAuthGuard } from "../auth/supabase-auth.guard.ts";
+import { MemoryJobsService } from "./memory-jobs.service.ts";
 import { MemoryService } from "./memory.service.ts";
 import { MEMORY_TYPES, REMINDER_ACTIONS } from "./memory.types.ts";
 
@@ -112,5 +113,20 @@ export class MemoryController {
       throw new NotFoundException("Memory not found.");
     }
     return { deleted: true, ...result };
+  }
+}
+
+/**
+ * A host that sleeps when nobody is connected cannot tell when a reminder is due, so something outside has
+ * to call this every minute. Anyone may: it does only what is due anyway, and says nothing about it.
+ */
+@Controller("reminders")
+export class DueRemindersController {
+  constructor(@Inject(MemoryJobsService) private readonly jobs: MemoryJobsService) {}
+
+  @Post("due")
+  @HttpCode(204)
+  async post(): Promise<void> {
+    await this.jobs.catchUpForAnyone();
   }
 }

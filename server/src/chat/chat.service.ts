@@ -196,7 +196,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
       const userRows = rows.filter((row) => row.role === "user");
       const { timeZone, memoryContext, memoryAccess } = await this.memory.prepareReplyContext(
         run.userId,
-        { currentUserMessageId: userRows.at(-1)?.id, previousUserMessage: userRows.at(-2)?.text },
+        { currentUserMessageId: userRows.at(-1)?.id, saidAt: userRows.at(-1)?.createdAt, previousUserMessage: userRows.at(-2)?.text, replyId: run.id },
       );
       const { progress, userId, controller } = run;
       const events = runAgent({

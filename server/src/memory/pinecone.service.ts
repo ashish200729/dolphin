@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { Pinecone } from "@pinecone-database/pinecone";
+import { Errors, Pinecone } from "@pinecone-database/pinecone";
 
 import { EmbeddingsService } from "./embeddings.service.ts";
 import type { MemoryType } from "./memory.types.ts";
@@ -8,6 +8,13 @@ export interface VectorSearchHit {
   id: string;
   score: number;
   type?: string;
+}
+
+export interface IndexableMemory {
+  userId: string;
+  id: string;
+  type: MemoryType;
+  text: string;
 }
 
 /**
@@ -61,32 +68,30 @@ export class PineconeService {
     return this.client.index({ name: this.indexName, namespace: userId }).documents;
   }
 
-  async upsertMemory(
-    userId: string,
-    id: string,
-    type: MemoryType,
-    text: string,
-  ): Promise<boolean> {
-    const documents = this.getDocumentsClient(userId);
-    if (!documents) return false;
-    const vector = await this.embeddings.embedDocument(text);
-    if (!vector) return false;
+  /** Gives the ids of those that Pinecone has now. */
+  async upsertMemories(memories: IndexableMemory[]): Promise<Set<string>> {
+    const saved = new Set<string>();
+    if (memories.length === 0 || !this.isConfigured) return saved;
+    const vectors = await this.embeddings.embedDocuments(memories.map(({ text }) => text));
+    if (!vectors) return saved;
 
-    try {
-      await documents.upsert({
-        documents: [
-          {
-            _id: id,
-            [this.vectorField]: vector,
-            type,
-          },
-        ],
-      });
-      return true;
-    } catch (error) {
-      this.logger.warn(`Pinecone upsert failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
+    const embedded = memories.map((memory, index) => ({ ...memory, vector: vectors[index] }));
+    for (const userId of new Set(memories.map((memory) => memory.userId))) {
+      const own = embedded.filter((memory) => memory.userId === userId);
+      const documents = this.getDocumentsClient(userId);
+      if (!documents) continue;
+      try {
+        await documents.upsert({
+          documents: own.map(({ id, type, vector }) => ({ _id: id, [this.vectorField]: vector, type })),
+        });
+        for (const { id } of own) saved.add(id);
+      } catch (error) {
+        this.logger.warn(
+          `Pinecone upsert failed for ${own.length} memories: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
+    return saved;
   }
 
   async searchMemories(
@@ -123,17 +128,22 @@ export class PineconeService {
     }
   }
 
-  async deleteMemories(userId: string, ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
+  /** Whether they are gone for sure. Without Pinecone there is nothing to delete. */
+  async deleteMemories(userId: string, ids: string[]): Promise<boolean> {
+    if (ids.length === 0) return true;
     const documents = this.getDocumentsClient(userId);
-    if (!documents) return;
+    if (!documents) return true;
 
     try {
       await documents.delete({ ids });
+      return true;
     } catch (error) {
+      // A user of whom it never had anything.
+      if (error instanceof Errors.PineconeNotFoundError) return true;
       this.logger.warn(
         `Pinecone delete failed for ${ids.length} ids: ${error instanceof Error ? error.message : String(error)}`,
       );
+      return false;
     }
   }
 

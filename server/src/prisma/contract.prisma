@@ -185,9 +185,12 @@ model Memory {
   replacesId       Uuid?              @map("replaces_id")
   sourceMessageIds String[]           @map("source_message_ids")
   expiresAt        DateTime?          @map("expires_at")
+  /// Pinecone does not have this text yet, or it has an older one.
+  needsIndexing    Boolean            @default(true) @map("needs_indexing")
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @onCreate(now()) @onUpdate(now()) @map("updated_at")
 
+  @@index([id], where: sql`(needs_indexing)`, name: "memories_to_index")
   @@index([userId, type, status])
   @@index([userId, pinned, status])
   @@map("memories")
@@ -239,6 +242,23 @@ model EpisodeProgress {
   updatedAt DateTime            @onCreate(now()) @onUpdate(now()) @map("updated_at")
 
   @@map("episode_progress")
+}
+
+/// A memory that the user has had forgotten, until nothing is left of it in Pinecone, the chat and its summary.
+model ForgottenMemory {
+  /// The id that the memory had.
+  id        Uuid     @id
+  userId    Uuid     @map("user_id")
+  content   String
+  /// The reply that was asked to forget it. It says what it was, so it goes too.
+  replyId   Uuid?    @map("reply_id")
+  tries     Int      @default(0)
+  tryAt     DateTime @default(now()) @map("try_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([tryAt])
+  @@index([userId])
+  @@map("forgotten_memories")
 }
 
 model PushToken {

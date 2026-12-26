@@ -24,7 +24,7 @@ export const MAX_HISTORY_ROWS = 2_000;
 const END_ROWS = 16;
 const RECOVERY_BATCH = 10;
 /** An answer waits this long for a reply that the user has paused, and may come back to. */
-const PAUSE_MS = 2 * 60_000;
+export const PAUSE_MS = 2 * 60_000;
 const NOT_RUNNING = { runId: null, leaseExpiresAt: null };
 
 interface Conversation {
@@ -57,8 +57,14 @@ export class ChatStore {
   async history({ userId, position }: MessageRow): Promise<Conversation> {
     // In this order: a summary that is saved in between would otherwise leave a gap.
     const summary = await this.summary(userId);
+    // What the reply is to is always there, also when it is written again after the user had it forgotten.
+    const question = await this.prisma.db.orm.public.ChatMessage.where({ userId, role: "user" })
+      .where((m) => m.position.lt(position))
+      .select("id")
+      .orderBy((m) => m.position.desc())
+      .first();
     const rows = await visibleMessages(this.prisma.db, userId)
-      .where({ hiddenFromAi: false })
+      .where((m) => (question ? or(m.hiddenFromAi.eq(false), m.id.eq(question.id)) : m.hiddenFromAi.eq(false)))
       .where((m) => m.position.gt(summary?.upTo ?? 0))
       .where((m) => m.position.lt(position))
       .orderBy((m) => m.position.desc())
@@ -190,7 +196,9 @@ export class ChatStore {
       // The new reply decides again whether to start any.
       await stopJobsOf(tx, userId, id);
       // Another answer to longer work is written from the same reports.
-      return createReply(tx, userId, newId, runId, reportsIn(progressOf(replaced).steps));
+      const steps = reportsIn(progressOf(replaced).steps);
+      // It says again what the user has had forgotten since, so it is hidden from the model like the first one.
+      return createReply(tx, userId, newId, runId, { steps, hiddenFromAi: replaced.hiddenFromAi });
     });
   }
 
@@ -330,13 +338,14 @@ function createReply(
   userId: string,
   id: string,
   runId: string,
-  steps: ReplyProgress["steps"] = [],
+  { steps = [], hiddenFromAi = false }: { steps?: ReplyProgress["steps"]; hiddenFromAi?: boolean } = {},
 ): Promise<MessageRow> {
   return orm.public.ChatMessage.create({
     id,
     userId,
     role: "assistant",
     status: "working",
+    hiddenFromAi,
     ...toColumns({ steps }),
     runId,
     leaseExpiresAt: leaseEnd(),

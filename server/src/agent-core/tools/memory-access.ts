@@ -31,7 +31,7 @@ export interface ForgetToolInput {
 
 export interface UpdateReminderToolInput {
   id: string;
-  action: "complete" | "cancel" | "approve" | "reschedule";
+  action: "complete" | "cancel" | "approve" | "skip" | "reschedule";
   dueAt?: string;
   repeatRule?: string;
 }

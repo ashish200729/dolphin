@@ -32,17 +32,10 @@ export class EmbeddingsService {
     return (process.env.EMBEDDING_MODEL || "embeddinggemma-2").trim();
   }
 
-  /** Embed a memory document before storing in Pinecone. */
-  async embedDocument(text: string): Promise<number[] | null> {
-    const vectors = await this.embed([`title: none | text: ${text}`]);
-    return vectors?.[0] ?? null;
-  }
-
   /** Embed a batch of memory documents. */
-  async embedDocuments(texts: string[]): Promise<Array<number[] | null> | null> {
+  async embedDocuments(texts: string[]): Promise<number[][] | null> {
     if (texts.length === 0) return [];
-    const vectors = await this.embed(texts.map((text) => `title: none | text: ${text}`));
-    return vectors;
+    return this.embed(texts.map((text) => `title: none | text: ${text}`));
   }
 
   /** Embed a search query before querying Pinecone. */
