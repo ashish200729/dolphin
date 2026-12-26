@@ -18,6 +18,7 @@ All paths below are from the root of the repository.
 | `src/jobs`, `chat.store.ts`, locks, leases | `eval:stress`, below | 10 s | nothing |
 | Instructions, or the descriptions of tools | `cd server && npm run eval:routing -- 3` | 90 s | model only |
 | `src/chat/summary.ts`, or the instructions of the summarizer | `cd server && npm run eval:compaction -- 3` | 2 min | model only |
+| `src/memory`, or what the model is told about memory | `cd server && npm run eval:memory -- 3` | 1 min | model only |
 | Instructions of helpers or of answers, the web tools | `cd server && npm run eval:answers -- /tmp/answers.md`, then **read the file** | 3 min | about $0.40 |
 | `src/calls`, the instructions of the caller | launch, then `cd server && npm run eval:call`, and read what was said | 1 min a flow | about 3 rupees a flow |
 | What the user sees | launch, then `drive.mjs`, below | 1 to 5 min a flow | about $0.10 a flow |

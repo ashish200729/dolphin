@@ -131,11 +131,18 @@ after    [ your notes of the chat ]  [ the last few messages, word for word ]   
 
 ### Memory
 
-`src/memory` keeps what Dolphin should still know in future chats: facts, rules, episodes, and reminders or tasks. Pinned facts, rules and what is due within a day are in the instructions of every reply. The model looks up the rest with `search_memory`.
+`src/memory` keeps what Dolphin should still know in future chats: facts, rules, episodes, and reminders or tasks. Pinned facts, rules, what is due within a day and reminders that wait for a topic are in the instructions of every reply. The model looks up the rest with `search_memory`.
 
 - After each reply a job in the background saves new facts and rules. Another one reads the chat for episodes, 10 messages at a time, and `episode_progress` says how far it is. The summary of a long chat is not its concern, see above.
-- With `REDIS_URL` the jobs run in BullMQ. Without it they run in the server, and those that are not done when it stops are lost.
-- `forget` deletes a memory, hides the messages it came from, and has it taken out of episodes and of `chat_summaries`. A summary that was being written from those messages meanwhile is not saved.
+- With `REDIS_URL` the jobs run in BullMQ. Without it they run in the server, and those that are not done when it stops are lost. Either way a job is tried 3 times.
+- `forget` deletes a memory only by its id. With a description it gives the closest ones, because a search always finds something. The messages it came from are hidden from the model at once, each with its question or answer. A job then finds what else says it: Pinecone, other messages, `chat_summaries` and episodes. `forgotten_memories` has it until all of that has worked, so a crash or a busy model only delays it.
+- What Dolphin said is in the `steps` of a reply, and its `text` is mostly empty. Read it with `saidIn`.
+- A reminder is posted and marked in one transaction, so it is neither lost nor sent twice. It waits while a reply is being written. Repeats follow the clock of the user (`repeat-rule.ts`). A task that needs approval asks when it is due, each time it repeats.
+- Every 30 seconds the server looks for what is due. **A host that sleeps, like Prisma Compute, does not do that.** There, have something outside call `POST /reminders/due` every minute, such as a cron job. It needs no login, does only what is due and gives nothing back.
+- Passwords, codes and card numbers are refused in code too (`secrets.ts`), whoever asks to save them.
+- Pinecone finds facts, episodes and topic reminders by meaning. Postgres says with `needs_indexing` which of them it still has to get, and every 30 seconds the server sends those. So memories from before Pinecone was set up, and those that failed, get there by themselves. For a new index: `update memories set needs_indexing = true`.
+- Finding a topic reminder does not make it done, because a search finds the closest memories however far off they are. Dolphin marks it with `update_reminder` when it tells the user.
+- To check what is remembered after a reply, and when topic reminders come up: `npm run eval:memory`.
 - Only Dolphin itself has the four memory tools, and only in the chat. Voice calls, helpers and the writer of longer work get neither the tools nor the memories. A call does not see forgotten messages either.
 - The jobs count towards `LLM_REQUESTS_PER_MINUTE`, and let replies go first.
 
