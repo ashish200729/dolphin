@@ -21,6 +21,7 @@ All paths below are from the root of the repository.
 | `src/memory`, or what the model is told about memory | `cd server && npm run eval:memory -- 3` | 1 min | model only |
 | Instructions of helpers or of answers, the web tools | `cd server && npm run eval:answers -- /tmp/answers.md`, then **read the file** | 3 min | about $0.40 |
 | `src/calls`, the instructions of the caller | launch, then `cd server && npm run eval:call`, and read what was said | 1 min a flow | about 3 rupees a flow |
+| `src/files` | `npm test`, then launch and `drive.mjs files` | 30 s | almost nothing |
 | What the user sees | launch, then `drive.mjs`, below | 1 to 5 min a flow | about $0.10 a flow |
 
 `eval:stress` needs a real Postgres, because the one that `npm test` starts has a single connection:
@@ -41,6 +42,8 @@ The model does not do the same thing twice. Take a baseline before you change a 
 
 It needs Postgres on localhost, Google Chrome, `npm install` done in `server` and `dolphin-app`, and `server/.env` with the `LLM_` and `EXA_` keys (in a worktree without it: `ENV_FILE=/path/to/.env`). It makes a database, starts the server on 3111 with its own sign-in (`server/evals/serve.ts`), the web app on 8099, and ends with the doctor. When the doctor says `ok` five times, it can be used.
 
+The web app does not notice changes to the code. After one, run `down.sh` and `up.sh` again.
+
 To run a second one at the same time: `PORT=3211 WEB_PORT=8199` for every script. Both share the model's limit of 60 requests a minute.
 
 ## Doctor
@@ -57,12 +60,13 @@ It only reads. Run it first whenever something looks off.
 node .agents/skills/verify-dolphin/scripts/drive.mjs work
 ```
 
-Each run is a new user with an empty chat, and ends with `good` or `BROKEN` and that exit code. Flows: `work`, `several`, `stop`, `change`, `away`, `call`. [features/](features/README.md) says what each proves. Run them one after another.
+Each run is a new user with an empty chat, and ends with `good` or `BROKEN` and that exit code. Flows: `work`, `several`, `stop`, `change`, `away`, `call`, `files`. [features/](features/README.md) says what each proves. Run them one after another.
 
 To drive it by hand, use these handles:
 
 - Message box: label `Message Dolphin`. Send button: label `Send`.
 - What Dolphin says: role `article`, name `Dolphin`. What the user said: role `article`, name `You`.
+- Files: button `Attach photos and files`, and `Remove <name>` for each that waits in the message box.
 - Longer work: role `button`, name `Stop: <what it is doing>`. There is one at most.
 
 ## Evidence

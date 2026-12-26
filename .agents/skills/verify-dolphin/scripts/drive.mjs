@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Uses the web app the way a user does, with the real model, and fails when it does not do what it should.
-//   drive.mjs <work|several|stop|change|away|call>
+//   drive.mjs <work|several|stop|change|away|call|files>
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -93,6 +93,32 @@ const looksRight = async (index) => {
   must((await replies.nth(index).getByRole('link').count()) > 0, `answer ${index + 1} has links`);
 };
 
+/** What a user would have on their computer. */
+async function makeFiles() {
+  const files = { photo: 'invoice.png', scan: 'agreement.pdf', table: 'kharcha.csv', film: 'holiday.mp4' };
+  for (const key of Object.keys(files)) files[key] = join(run, files[key]);
+  const paper = await context.newPage();
+  await paper.setViewportSize({ width: 900, height: 600 });
+  await paper.setContent('<body style="font:32px Arial;padding:40px;background:#fff"><h2>Sharma Traders</h2><p>Invoice 4471</p><p>Total ₹12,480, due 14 January 2027</p><div style="width:140px;height:140px;border-radius:50%;background:#d22"></div></body>');
+  await paper.screenshot({ path: files.photo });
+  await paper.setContent('<body style="font:16px Arial"><h1>Rent agreement</h1><p>The deposit is Rs 85,000. The notice period is 45 days.</p></body>');
+  await paper.pdf({ path: files.scan });
+  await paper.close();
+  writeFileSync(files.table, 'what,amount\nchai,120\nauto,380\nbooks,1500\n');
+  writeFileSync(files.film, Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]));
+  return files;
+}
+/** Drags files from outside the browser, as the system does. */
+async function dragFiles(paths, { x = 200, y = 200, isDropped = true } = {}) {
+  const system = await context.newCDPSession(page);
+  const data = { items: [], files: paths, dragOperationsMask: 1 };
+  const send = (type) => system.send('Input.dispatchDragEvent', { type, x, y, data });
+  await send('dragEnter');
+  await send('dragOver');
+  if (!isDropped) return () => send('dragCancel');
+  await send('drop');
+}
+
 const FLOWS = {
   async work() {
     await send('Research software internships in Bangalore for summer 2027');
@@ -159,6 +185,100 @@ const FLOWS = {
     });
     must((await page.title()) === title, 'the title is back when the user is');
     await shot('back');
+  },
+  async files() {
+    const files = await makeFiles();
+    const row = page.getByLabel('Files to send');
+    const removes = page.getByRole('button', { name: /^Remove / });
+    const isUploaded = (count) => until(async () => (await removes.count()) === count && (await page.locator('[aria-busy="true"]').count()) === 0, 15);
+    await until(() => page.getByRole('button', { name: 'Call Dolphin' }).isEnabled(), 20);
+    await shot('empty');
+
+    const cancel = await dragFiles([files.photo], { isDropped: false });
+    must(await until(() => page.getByText('Drop to attach').isVisible(), 2), 'the window says that files can be dropped');
+    await page.waitForTimeout(500);
+    await shot('drag');
+    await cancel();
+    must(await until(async () => !(await page.getByText('Drop to attach').isVisible()), 3), 'and stops when they are taken away again');
+
+    await dragFiles([files.photo, files.scan, files.film], { x: 20, y: 20 });
+    must(await isUploaded(2), 'what is dropped at the edge of the window is attached');
+    must(await page.getByText(/holiday\.mp4 cannot be read/).isVisible(), 'a video is refused, and why');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Attach photos and files' }).click();
+    await (await chooser).setFiles([files.table]);
+    must(await isUploaded(3), 'the plus button opens files and attaches them');
+    await page.waitForTimeout(500);
+    await shot('attached');
+    await send('Reply with one line for each file: the total and due date of the invoice and the colour of the circle on it, the deposit and notice period in the agreement, and the sum of all amounts in the table.');
+    must(await until(async () => (await row.count()) === 0, 3), 'the message box is empty again');
+    await page.waitForTimeout(900);
+    await shot('sent');
+    const reads = async (index, ...words) => {
+      must(await until(async () => {
+        const text = await replies.nth(index).innerText().catch(() => '');
+        return words.every((word) => word.test(text));
+      }, 30), `Dolphin knows ${words.join(' ')}`);
+    };
+    await reads(0, /12,?480/, /red/i, /85,?000/, /45/, /2,?000/);
+    await page.waitForTimeout(1200);
+    await shot('answer');
+
+    await page.reload();
+    const picture = page.getByRole('img', { name: 'invoice.png' });
+    must(await until(() => picture.evaluate((image) => (image.tagName === 'IMG' ? image : image.querySelector('img'))?.naturalWidth > 0).catch(() => false), 20), 'the picture is there after a reload');
+    await page.waitForTimeout(800);
+    await shot('reloaded');
+
+    // A picture alone, pasted, and sent before it has arrived.
+    await box.focus();
+    await page.route('**/chat/attachments/**', async (route) => {
+      await page.waitForTimeout(1500);
+      await route.continue();
+    });
+    const paste = (types) => page.evaluate(async (types) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 200 });
+      const pen = canvas.getContext('2d');
+      pen.fillStyle = '#1a7f37';
+      pen.fillRect(0, 0, 300, 200);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+      const data = new DataTransfer();
+      data.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+      if (types.includes('text')) data.setData('text/plain', 'A cell of a table');
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, types);
+    await paste(['text']);
+    await page.waitForTimeout(300);
+    must((await removes.count()) === 0, 'text that is copied with a picture of it stays text');
+    await paste([]);
+    must(await until(async () => (await removes.count()) === 1, 3), 'a pasted picture is attached');
+    await box.fill('Which colour fills this picture? One word.');
+    await box.press('Enter');
+    must((await removes.count()) === 1, 'it waits for the picture');
+    await shot('waiting');
+    must(await until(async () => (await removes.count()) === 0, 8), 'and is sent once the picture is there');
+    await reads(1, /green|हरा/i);
+    await page.unroute('**/chat/attachments/**');
+
+    // The server cannot be reached for a while.
+    await page.route('**/chat/attachments/**', (route) => route.abort());
+    await dragFiles([files.table]);
+    const again = page.getByRole('button', { name: /was not uploaded/ });
+    must(await until(() => again.isVisible(), 12), 'a file that does not arrive says so');
+    await page.waitForTimeout(500);
+    await shot('failed');
+    await page.unroute('**/chat/attachments/**');
+    await again.click();
+    must(await isUploaded(1), 'and is there after another try');
+    await removes.first().click();
+    must(await until(async () => (await removes.count()) === 0, 2), 'a file can be taken away again');
+
+    await page.goto(`http://127.0.0.1:${WEB_PORT}/settings`);
+    await page.waitForTimeout(1500);
+    await dragFiles([files.scan]);
+    must(await until(async () => page.url().endsWith('/chat') && (await removes.count()) === 1, 10), 'a file dropped on another screen lands in the chat');
+    await page.waitForTimeout(600);
+    await shot('from-another-screen');
   },
   async call() {
     await page.goto(`http://127.0.0.1:${WEB_PORT}/settings`);
